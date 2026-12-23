@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { TrashedDocumentResponse } from '@arcivo/api-contracts';
 import { BaseService } from 'logging/base.service';
@@ -55,6 +55,32 @@ export class TrashService extends BaseService {
     if (!deleted) throw new NotFoundException('Document not found in trash');
     await this.deleteFiles(deleted.id, deleted.extension);
     this.logger.log(`Permanently deleted document ${id} and associated files`);
+  }
+
+  /** Permanently deletes all documents that are in the owner's trash right now. */
+  async emptyTrash(ownerId: string): Promise<void> {
+    const ids = await this.documentRepository.findTrashedIdsForOwner(ownerId);
+    let deletedCount = 0;
+    let failedCount = 0;
+
+    for (const id of ids) {
+      try {
+        // Finds nothing if the document was restored in the meantime.
+        const deleted = await this.documentRepository.deleteTrashedForOwner(id, ownerId);
+        if (!deleted) continue;
+        await this.deleteFiles(deleted.id, deleted.extension);
+        deletedCount += 1;
+      } catch (error) {
+        // One failure must not keep the other documents in the trash.
+        failedCount += 1;
+        this.logger.error(`Failed to permanently delete document ${id}: ${String(error)}`);
+      }
+    }
+
+    this.logger.log(`Emptied trash: permanently deleted ${deletedCount} documents`);
+    if (failedCount > 0) {
+      throw new InternalServerErrorException(`${failedCount} documents could not be deleted`);
+    }
   }
 
   /** Permanently deletes documents whose retention period is over. */

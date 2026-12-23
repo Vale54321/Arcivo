@@ -189,6 +189,53 @@ test('restores and permanently deletes documents in the trash', async ({ page })
   await expectUploaded(page, 'notizen.md');
 });
 
+test('empties the trash', async ({ page }) => {
+  const headers = await logInAsNewUser(page);
+  await upload(page, fixture('notizen.md'), fixture('mietvertrag.docx'));
+  await expectThumbnail(page, 'notizen.md');
+  await expectThumbnail(page, 'mietvertrag.docx');
+  const response = await page.request.get('/api/v1/document', { headers });
+  for (const { id } of (await response.json()) as { id: string }[]) {
+    const deleted = await page.request.delete(`/api/v1/document/${id}`, { headers });
+    expect(deleted.status()).toBe(204);
+  }
+
+  await page.goto('/trash');
+  const entries = page.getByRole('main').getByRole('listitem');
+  await expect(entries).toHaveCount(2);
+  await expectPageFitsScreen(page);
+  await takeScreenshot(page, 'trash-with-documents');
+
+  const button = page.getByRole('main').getByRole('button', { name: 'Papierkorb leeren' });
+  const dialog = page.getByRole('dialog', { name: 'Papierkorb leeren' });
+  await button.click();
+  await expect(dialog).toContainText('2 Dokumente werden unwiderruflich gelöscht.');
+  await takeScreenshot(page, 'empty-trash');
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(entries).toHaveCount(2);
+
+  // An error is shown, and the list still contains the documents.
+  await page.route('**/api/v1/document/trash', async (route) => {
+    if (route.request().method() === 'DELETE') await route.fulfill({ status: 500 });
+    else await route.fallback();
+  });
+  await button.click();
+  await dialog.getByRole('button', { name: 'Papierkorb leeren' }).click();
+  await expect(page.getByRole('alert')).toHaveText(
+    'Der Papierkorb konnte nicht vollständig geleert werden.',
+  );
+  await expect(entries).toHaveCount(2);
+  await page.unroute('**/api/v1/document/trash');
+
+  await button.click();
+  await dialog.getByRole('button', { name: 'Papierkorb leeren' }).click();
+  await expect(page.getByText('Der Papierkorb ist leer.')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(button).toHaveCount(0);
+});
+
 test('rejects images', async ({ page }) => {
   await logInAsNewUser(page);
   await upload(page, {

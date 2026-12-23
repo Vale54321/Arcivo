@@ -156,6 +156,11 @@ export class ArcivoApi {
 		});
 	}
 
+	/** Permanently deletes all documents in the trash. */
+	emptyTrash(): Promise<void> {
+		return this.requestNoContent(API_PATHS.trash, { method: 'DELETE' });
+	}
+
 	getThumbnail(id: string, signal?: AbortSignal): Promise<Blob> {
 		return this.requestBlob(`${API_PATHS.documents}/${encodeURIComponent(id)}/thumbnail`, {
 			signal

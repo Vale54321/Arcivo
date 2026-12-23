@@ -164,6 +164,15 @@ export class DocumentController {
     await this.trashService.restore(user.id, params.id);
   }
 
+  @Delete('trash')
+  @ApiOperation({ summary: 'Permanently delete all documents in the trash' })
+  @ApiResponse({ status: 204, description: 'Trash emptied' })
+  @ApiResponse({ status: 500, description: 'Some documents could not be deleted' })
+  @HttpCode(204)
+  async emptyTrash(@CurrentUser() user: AuthenticatedUser): Promise<void> {
+    await this.trashService.emptyTrash(user.id);
+  }
+
   @Delete('trash/:id')
   @ApiOperation({ summary: 'Permanently delete a document from the trash' })
   @ApiParam({ name: 'id', description: 'Document UUID' })
