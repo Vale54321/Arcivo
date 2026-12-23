@@ -14,6 +14,17 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Forgejo's rebase merge keeps merge commits if the branch is up to date.
+      - name: Check that the history is linear
+        run: |
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          merges=$(git log --merges --format='%h %s' origin/main..HEAD)
+          if [ -n "$merges" ]; then
+            echo "This branch contains merge commits. Use 'git rebase origin/main' instead:"
+            echo "$merges"
+            exit 1
+          fi
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
