@@ -66,10 +66,15 @@ async function getDocument(user, id) {
   return await response.json();
 }
 
-async function listIds(user) {
-  const response = await request(server, 'GET', '/v1/document', { token: user.token });
+async function listIds(user, path = '/v1/document') {
+  const response = await request(server, 'GET', path, { token: user.token });
   assert.equal(response.status, 200);
   return (await response.json()).map(({ id }) => id);
+}
+
+async function moveToTrash(user, id) {
+  const response = await request(server, 'DELETE', `/v1/document/${id}`, { token: user.token });
+  assert.equal(response.status, 204);
 }
 
 async function search(user, word) {
@@ -107,26 +112,38 @@ describe('documents of another user', () => {
     ['a user', () => bob],
     ['an administrator', () => admin],
   ]) {
-    test(`${role} cannot open, change or delete them`, async (t) => {
-      const document = await createProcessedDocument(ada);
-      const expected = await getDocument(ada, document.id);
-      const routes = (await documentRoutes()).filter(({ route }) => route.includes('{id}'));
-      assert.ok(routes.length >= 6, 'the API description lists the document routes');
+    // The routes for the trash answer 404 for every document outside of it, so
+    // only a document in the trash shows that they check the owner.
+    for (const inTrash of [false, true]) {
+      const place = inTrash ? 'in the trash' : 'in the library';
+      test(`${role} cannot open, change or delete them ${place}`, async (t) => {
+        const document = await createProcessedDocument(ada);
+        const expected = await getDocument(ada, document.id);
+        if (inTrash) await moveToTrash(ada, document.id);
+        const routes = (await documentRoutes()).filter(({ route }) => route.includes('{id}'));
+        assert.ok(routes.length >= 8, 'the API description lists the document routes');
 
-      for (const { method, route } of routes) {
-        await t.test(`${method} ${route}`, async () => {
-          const response = await request(server, method, route.replace('{id}', document.id), {
-            token: getUser().token,
-            json: BODIES[`${method} ${route}`],
+        for (const { method, route } of routes) {
+          await t.test(`${method} ${route}`, async () => {
+            const response = await request(server, method, route.replace('{id}', document.id), {
+              token: getUser().token,
+              json: BODIES[`${method} ${route}`],
+            });
+            // Not 403, which would confirm that the document exists.
+            assert.equal(response.status, 404);
+            assert.ok(!(await response.text()).includes(document.word));
           });
-          // Not 403, which would confirm that the document exists.
-          assert.equal(response.status, 404);
-          assert.ok(!(await response.text()).includes(document.word));
-        });
-      }
+        }
 
-      await assertUntouched(ada, document, expected);
-    });
+        if (inTrash) {
+          assert.ok(!(await listIds(getUser(), '/v1/document/trash')).includes(document.id));
+          assert.ok((await listIds(ada, '/v1/document/trash')).includes(document.id));
+          const path = `/v1/document/trash/${document.id}/restore`;
+          assert.equal((await request(server, 'POST', path, { token: ada.token })).status, 204);
+        }
+        await assertUntouched(ada, document, expected);
+      });
+    }
   }
 
   test('do not appear in the list or the search', async () => {
@@ -159,7 +176,8 @@ describe('documents of another user', () => {
     });
 
     // Deleting the copy must not remove the files of the original.
-    const deleted = await request(server, 'DELETE', `/v1/document/${copy.id}`, {
+    await moveToTrash(bob, copy.id);
+    const deleted = await request(server, 'DELETE', `/v1/document/trash/${copy.id}`, {
       token: bob.token,
     });
     assert.equal(deleted.status, 204);
@@ -182,7 +200,7 @@ test('no document route works without a login', async (t) => {
   await assertUntouched(ada, document, expected);
 });
 
-test('owners can change and delete their own documents', async () => {
+test('owners can change their own documents and move them to the trash', async () => {
   const { id } = await createProcessedDocument(ada);
 
   const renamed = await request(server, 'PATCH', `/v1/document/${id}`, {
@@ -199,7 +217,6 @@ test('owners can change and delete their own documents', async () => {
   });
   assert.equal(moved.status, 400);
 
-  const deleted = await request(server, 'DELETE', `/v1/document/${id}`, { token: ada.token });
-  assert.equal(deleted.status, 204);
+  await moveToTrash(ada, id);
   assert.ok(!(await listIds(ada)).includes(id));
 });
