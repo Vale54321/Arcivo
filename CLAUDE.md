@@ -111,6 +111,10 @@ server-sent events from `EventService`.
 - The repository is on Forgejo (`git.heiserer.de`), not GitHub, so `gh` does not work here. CI is in
   `.forgejo/workflows`.
 - Work on a branch such as `feat/<topic>` and merge into `main` through a pull request.
+- Keep the history of `main` linear, without merge commits. Update a branch only with
+  `git rebase origin/main` and `git push --force-with-lease`, or with `style=rebase` in the Forgejo API,
+  never by merging `main` or another branch into it. Forgejo's rebase merge keeps merge commits when the
+  branch is already up to date, so `git log --merges origin/main..HEAD` must be empty before merging.
 - Commit messages follow Conventional Commits, e.g. `feat(backend): add document tags`.
 - Pushing any branch that changes the apps or libs also publishes a container image for that branch.
 - Never commit `.env` files, secrets or anything from `data/`.
