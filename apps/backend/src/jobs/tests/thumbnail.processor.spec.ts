@@ -57,6 +57,7 @@ describe(ThumbnailProcessor.name, () => {
         .toFile(`${target}.png`),
     );
 
+    update.mockResolvedValue({ id: documentId });
     root = await mkdtemp(join(tmpdir(), 'arcivo-thumbnail-'));
     storage = new StorageService({ getOrThrow: () => root } as unknown as ConfigService);
     processor = new ThumbnailProcessor(
@@ -118,6 +119,17 @@ describe(ThumbnailProcessor.name, () => {
     await expect(processor.process(job())).rejects.toThrow('database unavailable');
 
     expect(existsSync(await thumbnailPath('.png'))).toBe(false);
+  });
+
+  it('leaves no files behind when the document is deleted in the meantime', async () => {
+    findById.mockResolvedValue({ ownerId, extension: '.pdf', mimeType: 'application/pdf' });
+    update.mockResolvedValue(undefined);
+
+    await processor.process(job());
+
+    expect(existsSync(await thumbnailPath('.webp'))).toBe(false);
+    expect(existsSync(await thumbnailPath('.png'))).toBe(false);
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it('fails for deleted documents', async () => {

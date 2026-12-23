@@ -51,9 +51,10 @@ export class TrashService extends BaseService {
   }
 
   async deletePermanently(ownerId: string, id: string): Promise<void> {
-    const deleted = await this.documentRepository.deleteTrashedForOwner(id, ownerId);
+    const deleted = await this.documentRepository.deleteTrashedForOwner(id, ownerId, (document) =>
+      this.deleteFiles(document.id, document.extension),
+    );
     if (!deleted) throw new NotFoundException('Document not found in trash');
-    await this.deleteFiles(deleted.id, deleted.extension);
     this.logger.log(`Permanently deleted document ${id} and associated files`);
   }
 
@@ -66,10 +67,10 @@ export class TrashService extends BaseService {
     for (const id of ids) {
       try {
         // Finds nothing if the document was restored in the meantime.
-        const deleted = await this.documentRepository.deleteTrashedForOwner(id, ownerId);
-        if (!deleted) continue;
-        await this.deleteFiles(deleted.id, deleted.extension);
-        deletedCount += 1;
+        const deleted = await this.documentRepository.deleteTrashedForOwner(id, ownerId, (document) =>
+          this.deleteFiles(document.id, document.extension),
+        );
+        if (deleted) deletedCount += 1;
       } catch (error) {
         // One failure must not keep the other documents in the trash.
         failedCount += 1;
@@ -92,21 +93,27 @@ export class TrashService extends BaseService {
     let purged = 0;
 
     for (const id of expiredIds) {
-      // The cutoff is checked again on delete, because the document may have
-      // been restored in the meantime.
-      const deleted = await this.documentRepository.deleteTrashedBefore(id, cutoff);
-      if (!deleted) continue;
-      await this.deleteFiles(deleted.id, deleted.extension);
-      purged += 1;
+      try {
+        // The cutoff is checked again on delete, because the document may have
+        // been restored in the meantime.
+        const deleted = await this.documentRepository.deleteTrashedBefore(id, cutoff, (document) =>
+          this.deleteFiles(document.id, document.extension),
+        );
+        if (deleted) purged += 1;
+      } catch (error) {
+        // It stays in the trash, so the next cleanup tries again.
+        this.logger.error(`Could not purge document ${id}: ${String(error)}`);
+      }
     }
 
     if (purged > 0) this.logger.log(`Purged ${purged} expired documents from trash`);
     return purged;
   }
 
+  /** The original goes last, so that it is still there if another file fails. */
   private async deleteFiles(id: string, extension: string): Promise<void> {
-    await this.storageService.deleteFromBucket(id, extension, StorageBucket.UPLOAD);
     await this.storageService.deleteFromBucket(id, '.webp', StorageBucket.THUMBS);
     await this.storageService.deleteFromBucket(id, '.pdf', StorageBucket.ARCHIVE);
+    await this.storageService.deleteFromBucket(id, extension, StorageBucket.UPLOAD);
   }
 }

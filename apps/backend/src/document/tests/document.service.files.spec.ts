@@ -24,6 +24,7 @@ const contentSha1 = '040f06fd774092478d450774f5ba30c5da78acc8';
 describe(`${DocumentService.name} with files`, () => {
   const repository = {
     create: jest.fn(),
+    deleteById: jest.fn(),
     findAll: jest.fn(),
     findByChecksum: jest.fn(),
     findByIdForOwner: jest.fn(),
@@ -143,6 +144,54 @@ describe(`${DocumentService.name} with files`, () => {
 
       expect(existsSync(upload.path)).toBe(false);
       expect(addPdfConversionJob).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('failed upload', () => {
+    let upload: Express.Multer.File;
+    const failure = new Error('queue unavailable');
+
+    beforeEach(async () => {
+      const path = join(root, 'temporary-upload');
+      await writeFile(path, 'content');
+      upload = { path, size: 7 } as Express.Multer.File;
+      repository.findByChecksum.mockResolvedValue(null);
+      repository.create.mockResolvedValue(document);
+    });
+
+    it('removes the entry and the file when the conversion cannot be started', async () => {
+      addPdfConversionJob.mockRejectedValue(failure);
+
+      await expect(service.uploadDocument(ownerId, {}, upload, 'letter.docx')).rejects.toBe(
+        failure,
+      );
+
+      expect(repository.deleteById).toHaveBeenCalledWith(id);
+      const stored = await storage.resolveFilePath(id, '.docx', StorageBucket.UPLOAD);
+      expect(existsSync(stored)).toBe(false);
+    });
+
+    it('removes the entry when the file cannot be stored', async () => {
+      jest.spyOn(storage, 'moveFileToBucket').mockRejectedValue(failure);
+
+      await expect(service.uploadDocument(ownerId, {}, upload, 'letter.docx')).rejects.toBe(
+        failure,
+      );
+
+      expect(repository.deleteById).toHaveBeenCalledWith(id);
+      expect(existsSync(upload.path)).toBe(false);
+    });
+
+    it('keeps the file and the first error when the entry cannot be removed', async () => {
+      addPdfConversionJob.mockRejectedValue(failure);
+      repository.deleteById.mockRejectedValue(new Error('database unavailable'));
+
+      await expect(service.uploadDocument(ownerId, {}, upload, 'letter.docx')).rejects.toBe(
+        failure,
+      );
+
+      const stored = await storage.resolveFilePath(id, '.docx', StorageBucket.UPLOAD);
+      expect(existsSync(stored)).toBe(true);
     });
   });
 

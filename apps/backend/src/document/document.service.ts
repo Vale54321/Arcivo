@@ -64,6 +64,7 @@ export class DocumentService extends BaseService {
       return existing;
     }
 
+    let createdId: string | undefined;
     try {
       const documentEntry = await this.documentRepository.create({
         checksum: checksum,
@@ -76,6 +77,7 @@ export class DocumentService extends BaseService {
       });
 
       const id = documentEntry.id;
+      createdId = id;
       this.logger.debug(`Created document in DB: ${id}`);
 
       const finalPath = await this.storageService.moveFileToBucket(
@@ -92,6 +94,7 @@ export class DocumentService extends BaseService {
       return { status: 'created', id: id };
     } catch (error) {
       await this.deleteTempFile(file.path);
+      if (createdId) await this.undoUpload(createdId, extension);
 
       if (error instanceof Error) {
         this.logger.error(`Failed to process ${filename}: ${error.message}`, error.stack);
@@ -208,6 +211,20 @@ export class DocumentService extends BaseService {
     const updated = await this.documentRepository.updateMetadataForOwner(id, ownerId, dto);
     if (!updated) throw new NotFoundException(`Document ${id} not found`);
     return await this.getDocumentById(ownerId, id);
+  }
+
+  /**
+   * Without this, the entry of a failed upload would block its content: every
+   * further upload would be reported as a duplicate.
+   */
+  private async undoUpload(id: string, extension: string): Promise<void> {
+    try {
+      // The entry goes first. If that fails, it keeps its file.
+      await this.documentRepository.deleteById(id);
+      await this.storageService.deleteFromBucket(id, extension, StorageBucket.UPLOAD);
+    } catch (error) {
+      this.logger.error(`Failed to undo the upload of document ${id}: ${String(error)}`);
+    }
   }
 
   private async deleteTempFile(filePath: string): Promise<void> {

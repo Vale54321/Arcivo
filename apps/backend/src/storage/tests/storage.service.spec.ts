@@ -78,6 +78,13 @@ describe(StorageService.name, () => {
     expect(existsSync(archive)).toBe(true);
   });
 
+  it('reports a file that cannot be deleted', async () => {
+    // A directory cannot be deleted like a file.
+    await service.resolveFilePath(`${id}.pdf/file`, '', StorageBucket.ARCHIVE, true);
+
+    await expect(service.deleteFromBucket(id, '.pdf', StorageBucket.ARCHIVE)).rejects.toThrow();
+  });
+
   it('ignores that a file is already gone', async () => {
     await expect(
       service.deleteFromBucket(id, '.png', StorageBucket.THUMBS),
