@@ -58,3 +58,9 @@ services:
       - 3001:3000
     environment:
       - API_TIMEOUT=300s
+      # Uploaded documents are untrusted. Without these settings, HTML and
+      # Markdown files can make Gotenberg request internal services (SSRF).
+      - CHROMIUM_DENY_PRIVATE_IPS=true
+      - LIBREOFFICE_DENY_PRIVATE_IPS=true
+      - API_DISABLE_DOWNLOAD_FROM=true
+      - WEBHOOK_DISABLE=true
