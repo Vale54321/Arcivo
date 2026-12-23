@@ -121,7 +121,7 @@ export class UserService extends BaseService {
         error.code === POSTGRES_ERROR_CODE.checkViolation &&
         error.constraint === LAST_ADMIN_CONSTRAINT
       ) {
-        throw new ConflictException('At least one administrator is required');
+        throw new ConflictException('At least one administrator with a password is required');
       }
     }
     throw error;

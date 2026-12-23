@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { SettingKey, SettingValues } from '@arcivo/api-contracts';
 import * as client from 'openid-client';
 import { SettingsService } from 'settings/settings.service';
@@ -8,7 +8,7 @@ import {
   type RedirectAuthProvider,
   type RedirectLogin,
 } from '../auth-provider.interface';
-import { toExternalIdentity } from './oidc-claims';
+import { hasGroups, toExternalIdentity } from './oidc-claims';
 
 const REQUIRED_SETTINGS = [
   'general.publicUrl',
@@ -27,6 +27,7 @@ export class OidcAuthProvider implements RedirectAuthProvider {
   readonly id = 'oidc';
   readonly kind = 'redirect';
 
+  private readonly logger = new Logger(OidcAuthProvider.name);
   private discovered: { configuration: Promise<client.Configuration>; expiresAt: number } | null =
     null;
 
@@ -89,10 +90,15 @@ export class OidcAuthProvider implements RedirectAuthProvider {
       const userInfo = configuration.serverMetadata().userinfo_endpoint
         ? await client.fetchUserInfo(configuration, tokens.access_token, idToken.sub)
         : {};
-      return toExternalIdentity(
-        { ...idToken, ...userInfo, iss: idToken.iss, sub: idToken.sub },
-        this.settings.get('auth.oidc.adminGroup'),
-      );
+      const claims = { ...idToken, ...userInfo, iss: idToken.iss, sub: idToken.sub };
+      const adminGroup = this.settings.get('auth.oidc.adminGroup');
+      if (adminGroup && !hasGroups(claims)) {
+        this.logger.warn(
+          'The provider sent no "groups" claim, so the administrator group has no effect. ' +
+            'It may need the additional scope "groups".',
+        );
+      }
+      return toExternalIdentity(claims, adminGroup);
     } catch (error) {
       if (error instanceof client.AuthorizationResponseError) {
         throw new ExternalLoginError(

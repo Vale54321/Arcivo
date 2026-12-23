@@ -76,7 +76,9 @@ export class IdentityService extends BaseService {
     const user = await this.userService.findById(userId);
     const canUsePassword =
       user.hasPassword && (user.isAdmin || this.settings.get('auth.passwordLoginEnabled'));
-    if (!canUsePassword && identities.length === 1) {
+    // After a change of the issuer, only the newest account of a provider works.
+    const working = new Map(identities.map(({ provider, id }) => [provider, id]));
+    if (!canUsePassword && [...working.values()].every((id) => id === identityId)) {
       throw new ConflictException('This is the only way to log in to this account');
     }
 
@@ -122,7 +124,7 @@ export class IdentityService extends BaseService {
       return await this.userService.update(user.id, { isAdmin });
     } catch (error) {
       if (!(error instanceof ConflictException)) throw error;
-      this.logger.warn(`User ${user.id} stays administrator, because there is no other one`);
+      this.logger.warn(`User ${user.id} stays administrator, because no other one has a password`);
       return user;
     }
   }

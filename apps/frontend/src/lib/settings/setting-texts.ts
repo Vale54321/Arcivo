@@ -99,12 +99,12 @@ export const SETTING_TEXTS: Record<SettingKey, SettingText> = {
 	'auth.oidc.autoRegister': {
 		label: 'Neue Konten automatisch anlegen',
 		description:
-			'Wer sich beim Anbieter anmelden darf, bekommt ein Arcivo-Konto. Bestehende Konten verknüpft jeder selbst unter „Mein Konto“.'
+			'Wer sich beim Anbieter anmelden darf, bekommt ein Arcivo-Konto, mit der E-Mail-Adresse, die der Anbieter nennt. Bestehende Konten verknüpft jeder selbst unter „Mein Konto“.'
 	},
 	'auth.oidc.adminGroup': {
 		label: 'Administrator-Gruppe',
 		description:
-			'Bei jeder Anmeldung wird Administrator, wer in dieser Gruppe ist. Alle anderen verlieren die Rolle. Braucht meist den zusätzlichen Scope „groups“. Leer lassen, um Rollen in Arcivo zu verwalten.',
+			'Bei jeder Anmeldung wird Administrator, wer in dieser Gruppe ist. Alle anderen verlieren die Rolle, außer dem letzten Administrator mit Passwort. Braucht meist den zusätzlichen Scope „groups“. Leer lassen, um Rollen in Arcivo zu verwalten.',
 		placeholder: 'arcivo-admins'
 	},
 	'documents.trashRetentionDays': {

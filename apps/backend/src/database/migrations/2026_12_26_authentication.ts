@@ -1,4 +1,4 @@
-import { Kysely, sql } from 'kysely';
+import { Kysely, sql, type RawBuilder } from 'kysely';
 
 export async function up(db: Kysely<any>): Promise<void> {
   await db.schema
@@ -45,9 +45,13 @@ export async function up(db: Kysely<any>): Promise<void> {
     .on('sessions')
     .column('expires_at')
     .execute();
+
+  // Only a password works while the identity provider is down or turned off.
+  await replaceLastAdminGuard(db, sql`AND password_hash IS NOT NULL`);
 }
 
 export async function down(db: Kysely<any>): Promise<void> {
+  await replaceLastAdminGuard(db, sql``);
   await db.schema.dropTable('sessions').execute();
   await db.schema.dropTable('user_identities').execute();
   // An empty hash matches no password.
@@ -57,4 +61,25 @@ export async function down(db: Kysely<any>): Promise<void> {
     .alterColumn('password_hash', (col) => col.setNotNull())
     .execute();
   await db.schema.dropTable('settings').execute();
+}
+
+/** The trigger that calls it exists since the users were added. */
+async function replaceLastAdminGuard(db: Kysely<any>, condition: RawBuilder<unknown>) {
+  await sql`
+    CREATE OR REPLACE FUNCTION prevent_last_admin_removal()
+    RETURNS trigger AS $$
+    BEGIN
+      IF OLD.is_admin AND (TG_OP = 'DELETE' OR NOT NEW.is_admin) THEN
+        PERFORM pg_advisory_xact_lock(hashtext('arcivo:users:admin-role'));
+        IF NOT EXISTS (
+          SELECT 1 FROM users WHERE is_admin AND id <> OLD.id ${condition}
+        ) THEN
+          RAISE EXCEPTION 'Cannot revoke the last administrator role'
+            USING ERRCODE = 'check_violation', CONSTRAINT = 'users_require_admin';
+        END IF;
+      END IF;
+      RETURN CASE TG_OP WHEN 'DELETE' THEN OLD ELSE NEW END;
+    END;
+    $$ LANGUAGE plpgsql
+  `.execute(db);
 }

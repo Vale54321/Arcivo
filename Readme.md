@@ -367,12 +367,21 @@ ID, Authentik or Keycloak. With Pocket ID:
 People who already have an account log in with their password once and link it
 under **Mein Konto**. Arcivo never does this by email address alone, because
 whoever can choose their address at the provider could take over an account. New
-people only get an account if automatic registration is on.
+people only get an account if automatic registration is on. Their address comes
+from the provider, even if it is not verified there, so only turn registration on
+if you trust the people who can use the provider.
 
 For the administrator group, the provider has to send a `groups` claim. Add
-`groups` to the scopes. The last administrator always keeps the role.
+`groups` to the scopes. The role is updated at each login. If the claim is
+missing, it stays as it is, and the log contains a warning.
 
-If the provider is down, administrators can still log in with their password.
+If the provider is down, administrators who have a password can still log in.
+There is always at least one: Arcivo never takes the role from the last
+administrator with a password.
+
+Arcivo does not notice when somebody is blocked at the provider. They stay logged
+in for as long as they use Arcivo at least every `ARCIVO_AUTH_SESSION_DAYS` days.
+To end their sessions at once, set a new password for them in Arcivo.
 
 ### Adding another kind of login
 

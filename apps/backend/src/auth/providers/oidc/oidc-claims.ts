@@ -18,8 +18,14 @@ export function toExternalIdentity(claims: OidcClaims, adminGroup: string): Exte
     subject: claims.sub,
     email: email.success ? email.data : null,
     displayName: firstText(claims.name, claims.preferred_username, claims.nickname),
-    ...(adminGroup && { isAdmin: toGroups(claims.groups).includes(adminGroup) }),
+    // Without the claim, the groups are unknown. Nobody should lose the role then.
+    ...(adminGroup &&
+      hasGroups(claims) && { isAdmin: toGroups(claims.groups).includes(adminGroup) }),
   };
+}
+
+export function hasGroups({ groups }: OidcClaims): boolean {
+  return groups !== undefined && groups !== null;
 }
 
 function firstText(...values: unknown[]): string | null {

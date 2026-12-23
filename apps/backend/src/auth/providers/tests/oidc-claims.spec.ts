@@ -28,7 +28,10 @@ describe(toExternalIdentity.name, () => {
     [['users', 'admins'], true],
     ['admins', true],
     [['users'], false],
-    [undefined, false],
+    [[], false],
+    // Unknown, so the role stays as it is.
+    [undefined, undefined],
+    [null, undefined],
     // Only the whole name counts.
     ['no-admins', false],
   ])('derives the role from the groups %p', (groups, isAdmin) => {

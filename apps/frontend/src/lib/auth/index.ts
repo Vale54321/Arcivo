@@ -3,5 +3,6 @@ export {
 	clearAccessToken,
 	getAccessToken,
 	isAccessTokenExpiring,
+	isOtherUser,
 	setAccessToken
 } from './session';

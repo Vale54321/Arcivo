@@ -170,6 +170,44 @@ test('the admin group decides about the role', async () => {
   assert.equal((await request(server, 'GET', '/v1/settings', { token })).status, 403);
 });
 
+test('an unknown group changes no role, and one administrator with a password stays', async () => {
+  await changeSettings({ 'auth.oidc.adminGroup': 'arcivo-admins' });
+  provider.person = newPerson({ groups: ['arcivo-admins'] });
+  const browser = createBrowser(server);
+  await browser.follow(LOGIN);
+  const token = await browser.accessToken();
+
+  const { groups: _, ...withoutGroups } = provider.person;
+  provider.person = withoutGroups;
+  await browser.follow(LOGIN);
+  assert.equal((await currentUser(token)).isAdmin, true);
+  assert.match(server.output(), /sent no "groups" claim/);
+
+  // The new administrator has no password, so could not replace the first one.
+  const first = await currentUser(admin.token);
+  const response = await request(server, 'PATCH', `/v1/users/${first.id}`, {
+    token,
+    json: { isAdmin: false },
+  });
+  assert.equal(response.status, 409);
+  provider.person = newPerson({ groups: [] });
+  const linked = createBrowser(server);
+  assert.equal(await link(linked, admin.token), '/account/?linked=oidc');
+  await linked.follow(LOGIN);
+  assert.equal((await currentUser(admin.token)).isAdmin, true);
+});
+
+test('a form on another website cannot log anybody in', async () => {
+  for (const type of ['application/x-www-form-urlencoded', 'text/plain']) {
+    const response = await request(server, 'POST', '/v1/auth/login', {
+      headers: { 'Content-Type': type },
+      body: type.startsWith('text') ? JSON.stringify(ADMIN) : new URLSearchParams(ADMIN).toString(),
+    });
+    assert.equal(response.status, 400);
+    assert.deepEqual(response.headers.getSetCookie(), []);
+  }
+});
+
 describe('rejects', () => {
   async function expectError(code, prepare) {
     prepare?.();

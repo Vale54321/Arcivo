@@ -1,5 +1,11 @@
 import { PUBLIC_API_BASE_URL } from '$env/static/public';
-import { clearAccessToken, getAccessToken, isAccessTokenExpiring, setAccessToken } from '$lib/auth';
+import {
+	clearAccessToken,
+	getAccessToken,
+	isAccessTokenExpiring,
+	isOtherUser,
+	setAccessToken
+} from '$lib/auth';
 import {
 	accessTokenResponseSchema,
 	apiErrorResponseSchema,
@@ -48,6 +54,8 @@ export interface ApiClientOptions {
 	baseUrl?: string;
 	fetch?: FetchLike;
 	accessToken?: () => string | null;
+	/** Has to remove everything of the previous user from the page. */
+	onUserSwitched?: () => void;
 }
 
 interface ResponseSchema<T> {
@@ -69,8 +77,11 @@ const API_PATHS = {
 	events: '/v1/events'
 } as const;
 
-/** `unavailable`: the server did not answer, so the session may still exist. */
-export type SessionState = 'renewed' | 'ended' | 'unavailable';
+/**
+ * - `switched`: somebody else is logged in now
+ * - `unavailable`: the server did not answer, so the session may still exist
+ */
+export type SessionState = 'renewed' | 'switched' | 'ended' | 'unavailable';
 
 export class ApiError extends Error {
 	readonly status: number;
@@ -88,16 +99,19 @@ export class ArcivoApi {
 	private readonly baseUrl: string;
 	private readonly fetcher: FetchLike;
 	private readonly accessToken: () => string | null;
+	private readonly onUserSwitched: () => void;
 	private refreshing: Promise<SessionState> | null = null;
 
 	constructor({
 		baseUrl = PUBLIC_API_BASE_URL || '/api',
 		fetch = globalThis.fetch,
-		accessToken = getAccessToken
+		accessToken = getAccessToken,
+		onUserSwitched = () => window.location.replace('/')
 	}: ApiClientOptions = {}) {
 		this.baseUrl = baseUrl.replace(/\/+$/, '');
 		this.fetcher = fetch;
 		this.accessToken = accessToken;
+		this.onUserSwitched = onUserSwitched;
 	}
 
 	login(email: string, password: string): Promise<AccessTokenResponse> {
@@ -121,9 +135,15 @@ export class ArcivoApi {
 		return this.refreshing;
 	}
 
-	/** Renews the access token if it is about to expire. */
+	/**
+	 * Renews the access token if it is about to expire. Throws if somebody else is
+	 * logged in now, because the request was not meant for their account.
+	 */
 	async keepSessionAlive(): Promise<void> {
-		if (this.accessToken() && isAccessTokenExpiring()) await this.refreshSession();
+		if (!this.accessToken() || !isAccessTokenExpiring()) return;
+		if ((await this.refreshSession()) === 'switched') {
+			throw new ApiError(401, 'Es ist jetzt ein anderer Benutzer angemeldet.');
+		}
 	}
 
 	logout(): Promise<void> {
@@ -402,7 +422,15 @@ export class ArcivoApi {
 				return 'ended';
 			}
 			if (!response.ok) return 'unavailable';
-			setAccessToken(accessTokenResponseSchema.parse(await response.json()).accessToken);
+			const { accessToken } = accessTokenResponseSchema.parse(await response.json());
+			const previous = this.accessToken();
+			if (previous && isOtherUser(previous, accessToken)) {
+				clearAccessToken();
+				setAccessToken(accessToken);
+				this.onUserSwitched();
+				return 'switched';
+			}
+			setAccessToken(accessToken);
 			return 'renewed';
 		} catch {
 			return 'unavailable';

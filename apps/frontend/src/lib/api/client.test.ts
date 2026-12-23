@@ -323,6 +323,28 @@ describe(ArcivoApi.name, () => {
 			expect(paths).toEqual(['/v1/users/me', '/v1/auth/refresh']);
 		});
 
+		it('does not repeat the request for another user', async () => {
+			const token = (sub: string) => `header.${btoa(JSON.stringify({ sub }))}.signature`;
+			const onUserSwitched = vi.fn();
+			const paths: string[] = [];
+			const client = new ArcivoApi({
+				baseUrl: 'https://example.test',
+				accessToken: () => token('ada'),
+				onUserSwitched,
+				fetch: async (input) => {
+					paths.push(new URL(String(input)).pathname);
+					return paths.length === 2
+						? jsonResponse({ accessToken: token('mallory') })
+						: jsonResponse({}, { status: 401 });
+				}
+			});
+
+			await expect(client.getCurrentUser()).rejects.toMatchObject({ status: 401 });
+			expect(paths).toEqual(['/v1/users/me', '/v1/auth/refresh']);
+			expect(onUserSwitched).toHaveBeenCalledTimes(1);
+			expect(getAccessToken()).toBe(token('mallory'));
+		});
+
 		it('tells an unreachable server from an ended session', async () => {
 			const { client } = createClient(() => jsonResponse({}, { status: 503 }));
 			await expect(client.refreshSession()).resolves.toBe('unavailable');

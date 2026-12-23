@@ -18,7 +18,7 @@ describe(IdentityService.name, () => {
     displayName: 'Ada',
   };
   const key = { provider: 'oidc', issuer: identity.issuer, subject: identity.subject };
-  const linked = { id: 'identity-1', userId: user.id };
+  const linked = { id: 'identity-1', userId: user.id, provider: 'oidc' };
 
   const repository = {
     find: jest.fn(),
@@ -148,6 +148,14 @@ describe(IdentityService.name, () => {
       expect(repository.delete).toHaveBeenCalledTimes(allowed ? 1 : 0);
     },
   );
+
+  it('does not count accounts of an earlier issuer as a way to log in', async () => {
+    const newer = { ...linked, id: 'identity-2' };
+    repository.findForUser.mockResolvedValue([linked, newer]);
+
+    await expect(service.unlink(user.id, newer.id)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.unlink(user.id, linked.id)).resolves.toBeUndefined();
+  });
 
   it('does not unlink accounts of other users', async () => {
     repository.findForUser.mockResolvedValue([]);

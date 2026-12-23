@@ -41,20 +41,28 @@ export function clearAccessToken(): void {
 	accessToken.set(null);
 }
 
+/** Another user can have logged in in this browser, for example in another tab. */
+export function isOtherUser(before: string, after: string): boolean {
+	const [previous, current] = [readPayload(before)?.sub, readPayload(after)?.sub];
+	return Boolean(previous && current) && previous !== current;
+}
+
 /**
  * Only uses the lifetime of the token and the local clock. The clocks of the
  * browser and the server may differ, so `exp` alone would be misleading. Returns
  * 0 if the token cannot be read; it is then renewed when the server rejects it.
  */
 export function renewalTime(token: string, now: number): number {
+	const { iat, exp } = readPayload(token) ?? {};
+	const lifetime = (Number(exp) - Number(iat)) * 1000;
+	return Number.isFinite(lifetime) ? now + lifetime - Math.min(RENEWAL_MARGIN_MS, lifetime / 2) : 0;
+}
+
+/** Without checking the signature. Only the server can do that. */
+function readPayload(token: string): { sub?: unknown; iat?: unknown; exp?: unknown } | null {
 	try {
-		const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-		const { iat, exp } = JSON.parse(atob(payload)) as { iat: number; exp: number };
-		const lifetime = (exp - iat) * 1000;
-		return Number.isFinite(lifetime)
-			? now + lifetime - Math.min(RENEWAL_MARGIN_MS, lifetime / 2)
-			: 0;
+		return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
 	} catch {
-		return 0;
+		return null;
 	}
 }

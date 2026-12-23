@@ -9,7 +9,12 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 async function bootstrap() {
   const bootLogger = new Logger('Bootstrap');
 
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: false,
+  });
+  // No form data: a form on another website could log people in to the account of
+  // an attacker. Browsers only send JSON to another website if it agrees.
+  app.useBodyParser('json');
   const configService = app.get(ConfigService<any, true>);
   const settings = app.get(SettingsService);
   // Without it, all clients behind a proxy share one address and therefore one

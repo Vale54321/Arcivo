@@ -106,7 +106,7 @@ describe(UserService.name, () => {
     updateMock.mockRejectedValue(error);
 
     await expect(service.update(user.id, { isAdmin: false })).rejects.toThrow(
-      'At least one administrator is required',
+      'At least one administrator with a password is required',
     );
   });
 
