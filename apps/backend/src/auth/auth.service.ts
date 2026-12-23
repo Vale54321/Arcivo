@@ -1,15 +1,14 @@
 import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { JwtService } from '@nestjs/jwt';
-import { UserEntity } from 'database/database.types';
+import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
+import type { AccessTokenResponse, LoginRequest, UserResponse } from '@arcivo/api-contracts';
+import { SettingsService } from 'settings/settings.service';
 import { UserService } from 'user/user.service';
-import { PasswordService } from 'user/password.service';
-import type { AccessTokenResponse, LoginRequest } from '@arcivo/api-contracts';
+import { IdentityService } from './identities/identity.service';
 import { JwtPayload } from './interfaces/jwt-payload.interface';
 import { LoginRateLimiterService } from './login-rate-limiter.service';
+import { AuthProviderRegistry } from './providers/auth-provider.registry';
 
-const DUMMY_PASSWORD_HASH =
-  '$argon2id$v=19$m=65536,p=4,t=3$/nCF7yxUaMMlTjcEon0smA$wtS04jbhulPEGPH8uMeXSyA2mAdH9R6NC8mgoYfB/SM';
 const DEFAULT_ADMIN_EMAIL = 'admin@example.com';
 
 @Injectable()
@@ -17,56 +16,58 @@ export class AuthService {
   constructor(
     private readonly jwtService: JwtService,
     private readonly userService: UserService,
-    private readonly passwordService: PasswordService,
+    private readonly providers: AuthProviderRegistry,
+    private readonly identityService: IdentityService,
     private readonly configService: ConfigService,
+    private readonly settings: SettingsService,
     private readonly loginRateLimiter: LoginRateLimiterService,
   ) {}
 
-  async login(dto: LoginRequest, clientIp: string): Promise<AccessTokenResponse> {
-    const attempt = await this.loginRateLimiter.reserve(dto.email, clientIp);
+  /** Checks the credentials with all providers that accept a password. */
+  async login(credentials: LoginRequest, clientIp: string): Promise<UserResponse> {
+    const attempt = await this.loginRateLimiter.reserve(credentials.email, clientIp);
     try {
-      const response = await this.verifyCredentials(dto);
+      const user = await this.verifyCredentials(credentials);
       await this.loginRateLimiter.succeed(attempt);
-      return response;
+      return user;
     } catch (error) {
       if (!(error instanceof UnauthorizedException)) await this.loginRateLimiter.cancel(attempt);
       throw error;
     }
   }
 
-  private async verifyCredentials(dto: LoginRequest): Promise<AccessTokenResponse> {
-    const user = await this.userService.findByEmailForAuthentication(dto.email);
-    const isPasswordValid = await this.passwordService.verify(
-      user?.passwordHash ?? DUMMY_PASSWORD_HASH,
-      dto.password,
-    );
-    if (!user || !isPasswordValid) {
-      throw new UnauthorizedException('Invalid email or password');
+  private async verifyCredentials(credentials: LoginRequest): Promise<UserResponse> {
+    for (const provider of this.providers.enabledCredentialsProviders()) {
+      const result = await provider.authenticate(credentials);
+      if (!result) continue;
+      return result.kind === 'user'
+        ? await this.userService.findById(result.userId)
+        : await this.identityService.logIn(provider, result.identity);
     }
-
-    return await this.issueAccessToken(user);
+    throw new UnauthorizedException('Invalid email or password');
   }
 
-  async loginAsDefaultAdminForDevelopment(): Promise<AccessTokenResponse> {
-    const enabled = this.configService.get<boolean>('DEV_AUTO_AUTH_DEFAULT_ADMIN');
+  async findDefaultAdminForDevelopment(): Promise<UserResponse> {
+    const enabled = this.configService.get<boolean>('ARCIVO_DEV_AUTO_AUTH_DEFAULT_ADMIN');
     const isProduction = this.configService.get<string>('NODE_ENV') === 'production';
     if (!enabled || isProduction) throw new NotFoundException();
 
     const user = await this.userService.findByEmailForAuthentication(DEFAULT_ADMIN_EMAIL);
     if (!user?.isAdmin) throw new NotFoundException();
 
-    return await this.issueAccessToken(user);
+    return await this.userService.findById(user.id);
   }
 
   async issueAccessToken(
-    user: Pick<UserEntity, 'id' | 'email' | 'isAdmin'>,
+    user: Pick<UserResponse, 'id' | 'email' | 'isAdmin'>,
   ): Promise<AccessTokenResponse> {
     const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
       isAdmin: user.isAdmin,
     };
+    const expiresIn = this.settings.get('auth.accessTokenTtl') as JwtSignOptions['expiresIn'];
 
-    return { accessToken: await this.jwtService.signAsync(payload) };
+    return { accessToken: await this.jwtService.signAsync(payload, { expiresIn }) };
   }
 }

@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DatabaseError } from 'pg';
+import { SessionService } from 'auth/sessions/session.service';
 import { BaseService } from 'logging/base.service';
 import { LoggingService } from 'logging/logging.service';
 import { UserCredentialsEntity, UserEntity } from 'database/database.types';
@@ -28,6 +29,7 @@ export class UserService extends BaseService {
   constructor(
     private readonly userRepository: UserRepository,
     private readonly passwordService: PasswordService,
+    private readonly sessionService: SessionService,
     loggingService: LoggingService,
   ) {
     super(loggingService);
@@ -88,6 +90,8 @@ export class UserService extends BaseService {
       await this.passwordService.hash(dto.password),
     );
     if (!user) throw new NotFoundException(`User ${id} not found`);
+    // Somebody who knew the old password must not stay logged in.
+    await this.sessionService.endAllForUser(id);
 
     this.logger.log(`Reset password for user ${id}`);
   }
@@ -102,6 +106,7 @@ export class UserService extends BaseService {
       email: user.email,
       displayName: user.displayName,
       isAdmin: user.isAdmin,
+      hasPassword: user.hasPassword,
       createdAt: user.createdAt.toISOString(),
       updatedAt: user.updatedAt.toISOString(),
     };

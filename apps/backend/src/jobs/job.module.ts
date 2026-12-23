@@ -3,6 +3,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { ConfigService } from '@nestjs/config';
 import { Chromiumly } from 'chromiumly';
 import { LoggingModule } from 'logging/logging.module';
+import { SettingsService } from 'settings/settings.service';
 import { QUEUES } from './job.constants';
 import { JobService } from './job.service';
 
@@ -13,8 +14,8 @@ import { JobService } from './job.service';
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
         connection: {
-          host: configService.get<string>('REDIS_HOST'),
-          port: configService.get<number>('REDIS_PORT'),
+          host: configService.get<string>('ARCIVO_REDIS_HOST'),
+          port: configService.get<number>('ARCIVO_REDIS_PORT'),
         },
       }),
     }),
@@ -29,11 +30,11 @@ import { JobService } from './job.service';
   exports: [BullModule, JobService],
 })
 export class JobModule implements OnModuleInit {
-  constructor(private readonly configService: ConfigService) {}
+  constructor(private readonly settings: SettingsService) {}
 
   onModuleInit(): void {
-    Chromiumly.configure({
-      endpoint: this.configService.getOrThrow<string>('GOTENBERG_URL'),
+    this.settings.watch(['documents.gotenbergUrl'], () => {
+      Chromiumly.configure({ endpoint: this.settings.get('documents.gotenbergUrl') });
     });
   }
 }

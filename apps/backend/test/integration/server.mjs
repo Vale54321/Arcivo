@@ -13,8 +13,11 @@ const START_TIMEOUT_MS = 60_000;
 // The administrator that the database migrations create.
 export const ADMIN = { email: 'admin@example.com', password: 'changeme' };
 
-/** Starts the built backend like in production, on a free port. */
-export async function startServer() {
+/**
+ * Starts the built backend like in production, on a free port. `environment` can
+ * be a function, for values that contain the address of the backend.
+ */
+export async function startServer(environment = {}) {
   const database = {
     host: '127.0.0.1',
     port: Number(process.env.TEST_DB_PORT),
@@ -25,6 +28,7 @@ export async function startServer() {
   const directory = await mkdtemp(join(tmpdir(), 'arcivo-integration-'));
   const storageRoot = join(directory, 'library');
   const port = await freePort();
+  const origin = `http://127.0.0.1:${port}`;
 
   // The backend refuses to start without Poppler, but these tests never get as
   // far as using it. An empty stand-in saves installing it.
@@ -35,6 +39,7 @@ export async function startServer() {
   const child = spawn(process.execPath, [MAIN], {
     // Outside the repository, so that no local .env file is loaded.
     cwd: directory,
+    // The names without ARCIVO_ are deprecated, but have to keep working.
     env: {
       PATH: `${process.env.PATH}:${binaries}`,
       NODE_ENV: 'production',
@@ -48,6 +53,7 @@ export async function startServer() {
       GOTENBERG_URL: 'http://127.0.0.1:1',
       JWT_SECRET: 'integration-only-secret-that-protects-nothing',
       STORAGE_ROOT: storageRoot,
+      ...(typeof environment === 'function' ? environment(origin) : environment),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -55,7 +61,7 @@ export async function startServer() {
   child.stdout.on('data', (chunk) => (output += chunk));
   child.stderr.on('data', (chunk) => (output += chunk));
 
-  const baseUrl = `http://127.0.0.1:${port}/api`;
+  const baseUrl = `${origin}/api`;
   const db = new pg.Pool(database);
 
   async function stop() {
@@ -76,7 +82,7 @@ export async function startServer() {
     await delay(200);
   }
 
-  return { baseUrl, db, storageRoot, stop };
+  return { origin, baseUrl, db, storageRoot, stop, output: () => output };
 }
 
 /** Sends an API request. `json` is a shortcut for a JSON body. */

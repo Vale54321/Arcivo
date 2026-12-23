@@ -1,12 +1,12 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { configValidationSchema } from './config.schema';
+import { loadEnvironment } from './environment';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      validationSchema: configValidationSchema,
+      validate: (environment) => loadEnvironment(environment),
       envFilePath: ['../../.env', '../.env', '.env'],
     }),
   ],

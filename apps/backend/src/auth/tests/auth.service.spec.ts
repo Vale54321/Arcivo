@@ -1,61 +1,59 @@
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
-import { UserCredentialsEntity, UserEntity } from 'database/database.types';
-import { PasswordService } from 'user/password.service';
+import type { UserResponse } from '@arcivo/api-contracts';
+import { SettingsService } from 'settings/settings.service';
 import { UserService } from 'user/user.service';
 import { AuthService } from '../auth.service';
+import { IdentityService } from '../identities/identity.service';
 import {
   LoginRateLimiterService,
   TooManyLoginAttemptsException,
 } from '../login-rate-limiter.service';
+import { AuthProviderRegistry } from '../providers/auth-provider.registry';
 
 jest.mock('kysely', () => ({ Kysely: class Kysely {} }));
+jest.mock('openid-client', () => ({}));
 
 describe(AuthService.name, () => {
-  const user: UserEntity = {
+  const user: UserResponse = {
     id: '11111111-1111-4111-8111-111111111111',
     email: 'admin@example.com',
     displayName: 'Admin',
     isAdmin: true,
-    createdAt: new Date('2026-08-03T00:00:00.000Z'),
-    updatedAt: new Date('2026-08-03T00:00:00.000Z'),
+    hasPassword: true,
+    createdAt: '2026-08-03T00:00:00.000Z',
+    updatedAt: '2026-08-03T00:00:00.000Z',
   };
-
-  const credentials: UserCredentialsEntity = {
-    id: user.id,
-    email: user.email,
-    displayName: user.displayName,
-    isAdmin: user.isAdmin,
-    passwordHash: 'argon2id-password-hash',
-  };
-
+  const credentials = { email: user.email, password: 'correct horse battery staple' };
   const clientIp = '203.0.113.7';
   const attempt = { keys: ['account', 'client'] };
 
-  let signAsync: jest.Mock;
-  let findByEmailForAuthentication: jest.MockedFunction<
-    UserService['findByEmailForAuthentication']
-  >;
-  let verify: jest.MockedFunction<PasswordService['verify']>;
-  let getConfig: jest.Mock;
-  let reserve: jest.Mock;
-  let succeed: jest.Mock;
-  let cancel: jest.Mock;
+  const signAsync = jest.fn();
+  const findByEmailForAuthentication = jest.fn();
+  const findById = jest.fn();
+  const logIn = jest.fn();
+  const getConfig = jest.fn();
+  const reserve = jest.fn();
+  const succeed = jest.fn();
+  const cancel = jest.fn();
+  const first = { id: 'password', authenticate: jest.fn() };
+  const second = { id: 'ldap', authenticate: jest.fn() };
   let service: AuthService;
 
   beforeEach(() => {
-    signAsync = jest.fn().mockResolvedValue('signed.jwt.token');
-    findByEmailForAuthentication = jest.fn();
-    verify = jest.fn();
-    getConfig = jest.fn();
-    reserve = jest.fn().mockResolvedValue(attempt);
-    succeed = jest.fn();
-    cancel = jest.fn();
+    jest.resetAllMocks();
+    signAsync.mockResolvedValue('signed.jwt.token');
+    findById.mockResolvedValue(user);
+    reserve.mockResolvedValue(attempt);
+    first.authenticate.mockResolvedValue(null);
+    second.authenticate.mockResolvedValue(null);
     service = new AuthService(
       { signAsync } as unknown as JwtService,
-      { findByEmailForAuthentication } as unknown as UserService,
-      { verify } as unknown as PasswordService,
+      { findByEmailForAuthentication, findById } as unknown as UserService,
+      { enabledCredentialsProviders: () => [first, second] } as unknown as AuthProviderRegistry,
+      { logIn } as unknown as IdentityService,
       { get: getConfig } as unknown as ConfigService,
+      { get: () => '15m' } as unknown as SettingsService,
       { reserve, succeed, cancel } as unknown as LoginRateLimiterService,
     );
   });
@@ -65,58 +63,42 @@ describe(AuthService.name, () => {
       accessToken: 'signed.jwt.token',
     });
 
-    expect(signAsync).toHaveBeenCalledWith({
-      sub: user.id,
-      email: user.email,
-      isAdmin: true,
-    });
-  });
-
-  it('authenticates valid credentials and returns an access token', async () => {
-    findByEmailForAuthentication.mockResolvedValue(credentials);
-    verify.mockResolvedValue(true);
-
-    await expect(
-      service.login({ email: user.email, password: 'correct horse battery staple' }, clientIp),
-    ).resolves.toEqual({ accessToken: 'signed.jwt.token' });
-
-    expect(reserve).toHaveBeenCalledWith(user.email, clientIp);
-    expect(succeed).toHaveBeenCalledWith(attempt);
-    expect(verify).toHaveBeenCalledWith(credentials.passwordHash, 'correct horse battery staple');
-  });
-
-  it('rejects unknown users after a dummy password verification', async () => {
-    findByEmailForAuthentication.mockResolvedValue(undefined);
-    verify.mockResolvedValue(true);
-
-    await expect(
-      service.login({ email: user.email, password: 'correct horse battery staple' }, clientIp),
-    ).rejects.toThrow('Invalid email or password');
-
-    expect(verify).toHaveBeenCalledWith(
-      expect.stringMatching(/^\$argon2id\$/),
-      'correct horse battery staple',
+    expect(signAsync).toHaveBeenCalledWith(
+      { sub: user.id, email: user.email, isAdmin: true },
+      { expiresIn: '15m' },
     );
   });
 
-  it('keeps a failed login counted', async () => {
-    findByEmailForAuthentication.mockResolvedValue(credentials);
-    verify.mockResolvedValue(false);
+  it('returns the user that a provider recognizes', async () => {
+    first.authenticate.mockResolvedValue({ kind: 'user', userId: user.id });
 
-    await expect(
-      service.login({ email: user.email, password: 'wrong password' }, clientIp),
-    ).rejects.toThrow('Invalid email or password');
+    await expect(service.login(credentials, clientIp)).resolves.toBe(user);
+
+    expect(reserve).toHaveBeenCalledWith(user.email, clientIp);
+    expect(succeed).toHaveBeenCalledWith(attempt);
+    expect(second.authenticate).not.toHaveBeenCalled();
+  });
+
+  it('asks the next provider, which may return an external account', async () => {
+    const identity = { issuer: 'ldap://example', subject: 'uid=ada' };
+    second.authenticate.mockResolvedValue({ kind: 'external', identity });
+    logIn.mockResolvedValue(user);
+
+    await expect(service.login(credentials, clientIp)).resolves.toBe(user);
+    expect(logIn).toHaveBeenCalledWith(second, identity);
+  });
+
+  it('keeps a failed login counted', async () => {
+    await expect(service.login(credentials, clientIp)).rejects.toThrow('Invalid email or password');
 
     expect(succeed).not.toHaveBeenCalled();
     expect(cancel).not.toHaveBeenCalled();
   });
 
   it('does not count an attempt that failed because of a server error', async () => {
-    findByEmailForAuthentication.mockRejectedValue(new Error('database unavailable'));
+    first.authenticate.mockRejectedValue(new Error('database unavailable'));
 
-    await expect(
-      service.login({ email: user.email, password: 'some password' }, clientIp),
-    ).rejects.toThrow('database unavailable');
+    await expect(service.login(credentials, clientIp)).rejects.toThrow('database unavailable');
 
     expect(cancel).toHaveBeenCalledWith(attempt);
   });
@@ -124,30 +106,26 @@ describe(AuthService.name, () => {
   it('does not check the password once the limit is reached', async () => {
     reserve.mockRejectedValue(new TooManyLoginAttemptsException(60));
 
-    await expect(
-      service.login({ email: user.email, password: 'some password' }, clientIp),
-    ).rejects.toBeInstanceOf(TooManyLoginAttemptsException);
-
-    expect(findByEmailForAuthentication).not.toHaveBeenCalled();
-    expect(verify).not.toHaveBeenCalled();
-  });
-
-  it('issues a token for the default administrator only when development auto-auth is enabled', async () => {
-    getConfig.mockImplementation((key: string) =>
-      key === 'DEV_AUTO_AUTH_DEFAULT_ADMIN' ? true : 'development',
-    );
-    findByEmailForAuthentication.mockResolvedValue(credentials);
-
-    await expect(service.loginAsDefaultAdminForDevelopment()).resolves.toEqual({
-      accessToken: 'signed.jwt.token',
-    });
-  });
-
-  it('never enables development auto-auth in production', async () => {
-    getConfig.mockImplementation((key: string) =>
-      key === 'DEV_AUTO_AUTH_DEFAULT_ADMIN' ? true : 'production',
+    await expect(service.login(credentials, clientIp)).rejects.toBeInstanceOf(
+      TooManyLoginAttemptsException,
     );
 
-    await expect(service.loginAsDefaultAdminForDevelopment()).rejects.toThrow();
+    expect(first.authenticate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [true, 'development', true],
+    [false, 'development', false],
+    // Never in production.
+    [true, 'production', false],
+  ])('auto-auth enabled: %s, environment: %s', async (enabled, environment, allowed) => {
+    getConfig.mockImplementation((key: string) =>
+      key === 'ARCIVO_DEV_AUTO_AUTH_DEFAULT_ADMIN' ? enabled : environment,
+    );
+    findByEmailForAuthentication.mockResolvedValue({ id: user.id, isAdmin: true });
+
+    const result = service.findDefaultAdminForDevelopment();
+    if (allowed) await expect(result).resolves.toBe(user);
+    else await expect(result).rejects.toThrow();
   });
 });

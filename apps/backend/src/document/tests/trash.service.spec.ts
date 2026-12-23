@@ -1,6 +1,6 @@
 import { InternalServerErrorException, NotFoundException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { LoggingService } from 'logging/logging.service';
+import { SettingsService } from 'settings/settings.service';
 import { StorageBucket } from 'storage/storage.interface';
 import { StorageService } from 'storage/storage.service';
 import { DocumentRepository } from '../document.repository';
@@ -27,7 +27,7 @@ describe(TrashService.name, () => {
     return new TrashService(
       repository as unknown as DocumentRepository,
       { deleteFromBucket } as unknown as StorageService,
-      { getOrThrow: () => retentionDays } as unknown as ConfigService,
+      { get: () => retentionDays } as unknown as SettingsService,
       { setContext: jest.fn(), log: jest.fn(), error: jest.fn() } as unknown as LoggingService,
     );
   }

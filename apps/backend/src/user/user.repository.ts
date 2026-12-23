@@ -11,6 +11,18 @@ import {
 type CreateUserData = Pick<NewUser, 'email' | 'displayName' | 'passwordHash'>;
 export type UpdateUserData = Pick<UserUpdate, 'email' | 'displayName' | 'isAdmin' | 'updatedAt'>;
 
+// The hash itself stays in the database, except for checking a password.
+const userColumns = () =>
+  [
+    'id',
+    'email',
+    'displayName',
+    'isAdmin',
+    'createdAt',
+    'updatedAt',
+    sql<boolean>`password_hash IS NOT NULL`.as('hasPassword'),
+  ] as const;
+
 const ADMIN_ROLE_LOCK_KEY = 'arcivo:users:admin-role';
 
 @Injectable()
@@ -21,14 +33,14 @@ export class UserRepository {
     return await this.db
       .insertInto('users')
       .values(data)
-      .returning(['id', 'email', 'displayName', 'isAdmin', 'createdAt', 'updatedAt'])
+      .returning(userColumns())
       .executeTakeFirstOrThrow();
   }
 
   async findAll(): Promise<UserEntity[]> {
     return await this.db
       .selectFrom('users')
-      .select(['id', 'email', 'displayName', 'isAdmin', 'createdAt', 'updatedAt'])
+      .select(userColumns())
       .orderBy('createdAt', 'asc')
       .execute();
   }
@@ -36,7 +48,7 @@ export class UserRepository {
   async findById(id: string): Promise<UserEntity | undefined> {
     return await this.db
       .selectFrom('users')
-      .select(['id', 'email', 'displayName', 'isAdmin', 'createdAt', 'updatedAt'])
+      .select(userColumns())
       .where('id', '=', id)
       .executeTakeFirst();
   }
@@ -44,7 +56,7 @@ export class UserRepository {
   async findByEmail(email: string): Promise<UserEntity | undefined> {
     return await this.db
       .selectFrom('users')
-      .select(['id', 'email', 'displayName', 'isAdmin', 'createdAt', 'updatedAt'])
+      .select(userColumns())
       .where(sql<string>`lower("email")`, '=', email.trim().toLowerCase())
       .executeTakeFirst();
   }
@@ -76,7 +88,7 @@ export class UserRepository {
       .updateTable('users')
       .set({ passwordHash, updatedAt: new Date() })
       .where('id', '=', id)
-      .returning(['id', 'email', 'displayName', 'isAdmin', 'createdAt', 'updatedAt'])
+      .returning(userColumns())
       .executeTakeFirst();
   }
 
@@ -89,7 +101,7 @@ export class UserRepository {
       .updateTable('users')
       .set(data)
       .where('id', '=', id)
-      .returning(['id', 'email', 'displayName', 'isAdmin', 'createdAt', 'updatedAt'])
+      .returning(userColumns())
       .executeTakeFirst();
   }
 }

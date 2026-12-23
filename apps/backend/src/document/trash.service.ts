@@ -1,8 +1,8 @@
 import { Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import type { TrashedDocumentResponse } from '@arcivo/api-contracts';
 import { BaseService } from 'logging/base.service';
 import { LoggingService } from 'logging/logging.service';
+import { SettingsService } from 'settings/settings.service';
 import { StorageBucket } from 'storage/storage.interface';
 import { StorageService } from 'storage/storage.service';
 import { DocumentRepository } from './document.repository';
@@ -12,28 +12,30 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class TrashService extends BaseService {
-  /** Days a document stays in the trash; 0 keeps it until it is deleted manually. */
-  readonly retentionDays: number;
-
   constructor(
     private readonly documentRepository: DocumentRepository,
     private readonly storageService: StorageService,
-    configService: ConfigService,
+    private readonly settings: SettingsService,
     loggingService: LoggingService,
   ) {
     super(loggingService);
-    this.retentionDays = configService.getOrThrow<number>('TRASH_RETENTION_DAYS');
+  }
+
+  /** Days a document stays in the trash; 0 keeps it until it is deleted manually. */
+  get retentionDays(): number {
+    return this.settings.get('documents.trashRetentionDays');
   }
 
   async getTrashedDocuments(ownerId: string): Promise<TrashedDocumentResponse[]> {
     const documents = await this.documentRepository.findTrashed(ownerId);
+    const { retentionDays } = this;
 
     return documents.map(({ deletedAt, ...document }) => ({
       ...toSummaryResponse(document),
       deletedAt: deletedAt.toISOString(),
       purgeAt:
-        this.retentionDays > 0
-          ? new Date(deletedAt.getTime() + this.retentionDays * DAY_MS).toISOString()
+        retentionDays > 0
+          ? new Date(deletedAt.getTime() + retentionDays * DAY_MS).toISOString()
           : null,
     }));
   }
@@ -88,9 +90,10 @@ export class TrashService extends BaseService {
 
   /** Permanently deletes documents whose retention period is over. */
   async purgeExpired(now = new Date()): Promise<number> {
-    if (this.retentionDays <= 0) return 0;
+    const { retentionDays } = this;
+    if (retentionDays <= 0) return 0;
 
-    const cutoff = new Date(now.getTime() - this.retentionDays * DAY_MS);
+    const cutoff = new Date(now.getTime() - retentionDays * DAY_MS);
     const expiredIds = await this.documentRepository.findIdsTrashedBefore(cutoff);
     let purged = 0;
 

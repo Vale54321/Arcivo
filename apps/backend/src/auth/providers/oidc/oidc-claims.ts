@@ -1,0 +1,35 @@
+import { z } from 'zod';
+import type { ExternalIdentity } from '../auth-provider.interface';
+
+const emailSchema = z.email().max(320);
+const MAX_NAME_LENGTH = 100;
+
+export type OidcClaims = { iss: string; sub: string } & Record<string, unknown>;
+
+/**
+ * The email address is only used to fill in a new account, never to find an
+ * existing one. That would let anybody take over an account at a provider where
+ * people can enter any address.
+ */
+export function toExternalIdentity(claims: OidcClaims, adminGroup: string): ExternalIdentity {
+  const email = emailSchema.safeParse(claims.email);
+  return {
+    issuer: claims.iss,
+    subject: claims.sub,
+    email: email.success ? email.data : null,
+    displayName: firstText(claims.name, claims.preferred_username, claims.nickname),
+    ...(adminGroup && { isAdmin: toGroups(claims.groups).includes(adminGroup) }),
+  };
+}
+
+function firstText(...values: unknown[]): string | null {
+  for (const value of values) {
+    const text = typeof value === 'string' ? value.trim().slice(0, MAX_NAME_LENGTH) : '';
+    if (text) return text;
+  }
+  return null;
+}
+
+function toGroups(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [value];
+}

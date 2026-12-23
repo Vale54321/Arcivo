@@ -23,6 +23,7 @@ describe(UserController.name, () => {
     email: 'ada@example.com',
     displayName: 'Ada Lovelace',
     isAdmin: false,
+    hasPassword: true,
     createdAt: '2026-08-03T00:00:00.000Z',
     updatedAt: '2026-08-03T00:00:00.000Z',
   };

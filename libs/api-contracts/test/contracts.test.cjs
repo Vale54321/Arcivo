@@ -121,3 +121,38 @@ test('enum and event contracts reject unknown literals', () => {
     true,
   );
 });
+
+test('every setting has a valid default and its own environment variables', () => {
+  const names = [contracts.UI_CONFIG_DISABLED_ENV];
+  for (const key of contracts.SETTING_KEYS) {
+    const setting = contracts.SETTINGS[key];
+    assert.deepEqual(setting.schema.parse(setting.default), setting.default, key);
+    names.push(setting.env, ...(setting.legacyEnv ? [setting.legacyEnv] : []));
+  }
+  assert.equal(new Set(names).size, names.length);
+});
+
+test('setting schemas accept only values that work', () => {
+  const accepts = (key, value) => contracts.SETTINGS[key].schema.safeParse(value).success;
+
+  assert.equal(accepts('general.publicUrl', 'https://arcivo.example.com'), true);
+  assert.equal(accepts('general.publicUrl', 'https://example.com/arcivo'), false);
+  assert.equal(accepts('general.publicUrl', 'javascript:alert(1)'), false);
+  for (const value of ['0', '1', '172.20.0.0/16', '10.0.0.1, 10.0.0.2']) {
+    assert.equal(accepts('general.trustProxy', value), true, value);
+  }
+  assert.equal(accepts('general.trustProxy', 'true'), false);
+  assert.equal(accepts('auth.oidc.scopes', 'profile email'), false);
+  // A slash at the end is part of the issuer, for example with Authentik.
+  assert.equal(
+    contracts.SETTINGS['auth.oidc.issuerUrl'].schema.parse('https://id.example.com/o/arcivo/'),
+    'https://id.example.com/o/arcivo/',
+  );
+});
+
+test('setting changes need at least one known setting', () => {
+  const accepts = (changes) => contracts.updateSettingsRequestSchema.safeParse({ changes }).success;
+  assert.equal(accepts({ 'auth.sessionDays': 30, 'auth.oidc.name': null }), true);
+  assert.equal(accepts({}), false);
+  assert.equal(accepts({ 'auth.unknown': 1 }), false);
+});

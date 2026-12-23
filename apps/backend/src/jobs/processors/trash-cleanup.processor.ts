@@ -2,6 +2,7 @@ import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import { TrashService } from 'document/trash.service';
+import { SettingsService } from 'settings/settings.service';
 import { JOB_TYPES, QUEUES, TRASH_CLEANUP_INTERVAL_MS } from '../job.constants';
 
 @Processor(QUEUES.TRASH_CLEANUP)
@@ -11,14 +12,17 @@ export class TrashCleanupProcessor extends WorkerHost implements OnApplicationBo
   constructor(
     @InjectQueue(QUEUES.TRASH_CLEANUP) private readonly queue: Queue,
     private readonly trashService: TrashService,
+    private readonly settings: SettingsService,
   ) {
     super();
   }
 
   onApplicationBootstrap(): void {
-    // Not awaited, so that an unreachable Redis does not block the API startup.
-    void this.updateSchedule().catch((error: unknown) => {
-      this.logger.error('Failed to schedule the trash cleanup', error);
+    this.settings.watch(['documents.trashRetentionDays'], () => {
+      // Not awaited, so that an unreachable Redis does not block the API startup.
+      void this.updateSchedule().catch((error: unknown) => {
+        this.logger.error('Failed to schedule the trash cleanup', error);
+      });
     });
   }
 

@@ -20,11 +20,11 @@ types.setTypeParser(types.builtins.DATE, (value) => value);
       useFactory: (configService: ConfigService): Kysely<Database> => {
         const dialect = new PostgresDialect({
           pool: new Pool({
-            host: configService.get<string>('DB_HOST'),
-            port: configService.get<number>('DB_PORT'),
-            user: configService.get<string>('DB_USERNAME'),
-            password: configService.get<string>('DB_PASSWORD'),
-            database: configService.get<string>('DB_DATABASE'),
+            host: configService.get<string>('ARCIVO_DB_HOST'),
+            port: configService.get<number>('ARCIVO_DB_PORT'),
+            user: configService.get<string>('ARCIVO_DB_USERNAME'),
+            password: configService.get<string>('ARCIVO_DB_PASSWORD'),
+            database: configService.get<string>('ARCIVO_DB_DATABASE'),
           }),
         });
 
@@ -38,6 +38,6 @@ types.setTypeParser(types.builtins.DATE, (value) => value);
     },
     DatabaseMigrationService,
   ],
-  exports: [Kysely],
+  exports: [Kysely, DatabaseMigrationService],
 })
 export class DatabaseModule {}

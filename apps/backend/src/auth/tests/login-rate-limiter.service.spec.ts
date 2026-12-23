@@ -14,7 +14,7 @@ const logger = {
 } as unknown as LoggingService;
 
 function createService(host: string, port: number): LoginRateLimiterService {
-  const config = { REDIS_HOST: host, REDIS_PORT: port };
+  const config = { ARCIVO_REDIS_HOST: host, ARCIVO_REDIS_PORT: port };
   return new LoginRateLimiterService(logger, {
     get: (key: keyof typeof config) => config[key],
   } as unknown as ConfigService);

@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { ConfigService } from '@nestjs/config';
+import { SettingsService } from 'settings/settings.service';
 import { Logger, VersioningType } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
@@ -10,7 +11,14 @@ async function bootstrap() {
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const configService = app.get(ConfigService<any, true>);
-  app.set('trust proxy', configService.get<number | string>('TRUST_PROXY'));
+  const settings = app.get(SettingsService);
+  // Without it, all clients behind a proxy share one address and therefore one
+  // login rate limit. If it is set although clients reach the backend directly,
+  // they can forge the X-Forwarded-For header and bypass the limit.
+  settings.watch(['general.trustProxy'], () => {
+    const trustProxy = settings.get('general.trustProxy');
+    app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
+  });
   app.enableCors();
   app.setGlobalPrefix('api');
   app.enableVersioning({
@@ -26,7 +34,7 @@ async function bootstrap() {
   const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, swaggerDocument);
 
-  const port = configService.get<number>('PORT');
+  const port = configService.get<number>('ARCIVO_PORT');
 
   bootLogger.log(`Starting server on port ${port}`);
   await app.listen(port);

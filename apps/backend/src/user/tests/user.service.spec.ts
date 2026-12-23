@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { DatabaseError } from 'pg';
+import { SessionService } from 'auth/sessions/session.service';
 import { UserEntity } from 'database/database.types';
 import { LoggingService } from 'logging/logging.service';
 import { UserRepository } from '../user.repository';
@@ -15,6 +16,7 @@ describe(UserService.name, () => {
   let findByIdMock: jest.MockedFunction<UserRepository['findById']>;
   let updateMock: jest.MockedFunction<UserRepository['update']>;
   let updatePasswordHashMock: jest.MockedFunction<UserRepository['updatePasswordHash']>;
+  let endAllForUser: jest.Mock;
   let hashMock: jest.MockedFunction<PasswordService['hash']>;
 
   const user: UserEntity = {
@@ -22,6 +24,7 @@ describe(UserService.name, () => {
     email: 'ada@example.com',
     displayName: 'Ada Lovelace',
     isAdmin: false,
+    hasPassword: true,
     createdAt: new Date('2026-08-03T00:00:00.000Z'),
     updatedAt: new Date('2026-08-03T00:00:00.000Z'),
   };
@@ -51,7 +54,13 @@ describe(UserService.name, () => {
       verbose: jest.fn(),
     } as unknown as LoggingService;
 
-    service = new UserService(repository, { hash: hashMock, verify: jest.fn() }, loggingService);
+    endAllForUser = jest.fn();
+    service = new UserService(
+      repository,
+      { hash: hashMock, verify: jest.fn() },
+      { endAllForUser } as unknown as SessionService,
+      loggingService,
+    );
   });
 
   it('normalizes user data before creating the record', async () => {
@@ -115,6 +124,8 @@ describe(UserService.name, () => {
     ).resolves.toBeUndefined();
 
     expect(updatePasswordHashMock).toHaveBeenCalledWith(user.id, 'argon2id-password-hash');
+    // Whoever knew the old password is logged out.
+    expect(endAllForUser).toHaveBeenCalledWith(user.id);
   });
 
   it('rejects an empty update', async () => {

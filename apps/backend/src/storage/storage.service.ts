@@ -10,7 +10,7 @@ export class StorageService implements IStorageService {
   private readonly libraryRoot: string;
 
   constructor(private readonly configService: ConfigService) {
-    this.libraryRoot = resolve(this.configService.getOrThrow<string>('STORAGE_ROOT'));
+    this.libraryRoot = resolve(this.configService.getOrThrow<string>('ARCIVO_STORAGE_ROOT'));
   }
 
   getShardPath(id: string): string {

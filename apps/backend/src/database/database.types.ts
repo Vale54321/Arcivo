@@ -41,19 +41,51 @@ export interface UserTable {
   email: string;
   displayName: string;
   isAdmin: Generated<boolean>;
-  passwordHash: string;
+  /** Null for users who only log in with an identity provider. */
+  passwordHash: string | null;
 
   createdAt: Generated<Date>;
   updatedAt: Generated<Date>;
 }
 
-export type UserEntity = Omit<Selectable<UserTable>, 'passwordHash'>;
+export type UserEntity = Omit<Selectable<UserTable>, 'passwordHash'> & { hasPassword: boolean };
 export type UserCredentialsEntity = Pick<
   Selectable<UserTable>,
   'id' | 'email' | 'displayName' | 'isAdmin' | 'passwordHash'
 >;
 export type NewUser = Insertable<UserTable>;
 export type UserUpdate = Updateable<UserTable>;
+
+/** An account at an identity provider that a user can log in with. */
+export interface UserIdentityTable {
+  id: Generated<string>;
+  userId: string;
+  /** ID of the auth provider in Arcivo, such as `oidc`. */
+  provider: string;
+  issuer: string;
+  subject: string;
+  /** Only for display. */
+  label: string | null;
+  createdAt: Generated<Date>;
+  lastLoginAt: Date | null;
+}
+
+export type UserIdentityEntity = Selectable<UserIdentityTable>;
+
+export interface SessionTable {
+  id: Generated<string>;
+  userId: string;
+  tokenHash: Buffer;
+  createdAt: Generated<Date>;
+  expiresAt: Date;
+}
+
+export interface SettingTable {
+  key: string;
+  /** JSON, or an encrypted text for secrets. */
+  value: string;
+  updatedAt: Generated<Date>;
+}
 
 export interface TagTable {
   id: Generated<string>;
@@ -77,6 +109,9 @@ export interface DocumentTagTable {
 
 export interface Database {
   documents: DocumentTable;
+  sessions: SessionTable;
+  settings: SettingTable;
+  userIdentities: UserIdentityTable;
   documentTags: DocumentTagTable;
   tags: TagTable;
   users: UserTable;

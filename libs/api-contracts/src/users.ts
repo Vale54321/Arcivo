@@ -40,6 +40,8 @@ export const userResponseSchema = z.object({
   email: emailSchema,
   displayName: z.string(),
   isAdmin: z.boolean(),
+  /** False for users who can only log in with an identity provider. */
+  hasPassword: z.boolean(),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,
 });

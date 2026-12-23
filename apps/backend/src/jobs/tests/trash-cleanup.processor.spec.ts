@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { TrashService } from 'document/trash.service';
+import { SettingsService } from 'settings/settings.service';
 import { TrashCleanupProcessor } from '../processors/trash-cleanup.processor';
 
 jest.mock('kysely', () => ({ Kysely: class Kysely {} }));
@@ -14,6 +15,7 @@ describe(TrashCleanupProcessor.name, () => {
     new TrashCleanupProcessor(
       queue as unknown as Queue,
       { retentionDays, purgeExpired } as unknown as TrashService,
+      { watch: (_keys: unknown, update: () => void) => update() } as unknown as SettingsService,
     );
 
   beforeEach(() => {

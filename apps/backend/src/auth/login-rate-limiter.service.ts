@@ -64,8 +64,8 @@ export class LoginRateLimiterService extends BaseService implements OnModuleDest
   constructor(logger: LoggingService, configService: ConfigService) {
     super(logger);
     this.redis = new Redis({
-      host: configService.get<string>('REDIS_HOST'),
-      port: configService.get<number>('REDIS_PORT'),
+      host: configService.get<string>('ARCIVO_REDIS_HOST'),
+      port: configService.get<number>('ARCIVO_REDIS_PORT'),
       // Fail fast, so an unavailable Valkey does not make logins hang.
       enableOfflineQueue: false,
       maxRetriesPerRequest: 1,

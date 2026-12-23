@@ -8,6 +8,8 @@ import { Database } from './database.types';
 
 @Injectable()
 export class DatabaseMigrationService implements OnModuleInit {
+  private migration: Promise<void> | null = null;
+
   constructor(
     @Inject(Kysely) private readonly db: Kysely<Database>,
     private readonly logger: LoggingService,
@@ -16,6 +18,15 @@ export class DatabaseMigrationService implements OnModuleInit {
   }
 
   async onModuleInit(): Promise<void> {
+    await this.migrate();
+  }
+
+  /** Runs the migrations once. Services that read the database on startup wait for it. */
+  migrate(): Promise<void> {
+    return (this.migration ??= this.migrateToLatest());
+  }
+
+  private async migrateToLatest(): Promise<void> {
     const migrator = new Migrator({
       // Historical migrations contain physical identifier spellings and must
       // never be transformed by application query plugins.
