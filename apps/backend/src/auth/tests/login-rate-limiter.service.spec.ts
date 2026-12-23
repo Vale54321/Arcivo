@@ -51,6 +51,8 @@ describe(LoginRateLimiterService.name, () => {
 // docker run --rm -p 6390:6379 valkey/valkey:9
 // TEST_REDIS_PORT=6390 npx jest login-rate-limiter
 const testPort = Number(process.env.TEST_REDIS_PORT);
+// Skipped tests look like passed ones in CI, so a missing Valkey is an error there.
+if (process.env.CI && !testPort) throw new Error('TEST_REDIS_PORT must be set in CI');
 (testPort ? describe : describe.skip)(`${LoginRateLimiterService.name} with Valkey`, () => {
   const { maxPerAccountAndClient, maxPerClient, windowMs } = LOGIN_RATE_LIMIT;
   const ip = '203.0.113.7';

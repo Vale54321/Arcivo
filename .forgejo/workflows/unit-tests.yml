@@ -7,6 +7,9 @@ jobs:
   tests:
     name: Full test suite
     runs-on: ubuntu-latest
+    env:
+      # Jobs share one Docker daemon, so each run needs its own container name.
+      VALKEY_CONTAINER: arcivo-unit-valkey-${{ forgejo.run_id }}-${{ forgejo.run_attempt }}
     defaults:
       run:
         working-directory: .
@@ -27,5 +30,18 @@ jobs:
       - name: Install workspace dependencies
         run: npm ci
 
+      # Not under `services:`, because the runner uses the host network. Docker
+      # picks a free port, so parallel jobs do not collide.
+      - name: Start Valkey
+        run: |
+          docker run --detach --name "$VALKEY_CONTAINER" --publish 127.0.0.1::6379 valkey/valkey:9
+          timeout 30 sh -c 'until docker exec "$VALKEY_CONTAINER" valkey-cli ping | grep -q PONG; do sleep 0.5; done'
+          address=$(docker port "$VALKEY_CONTAINER" 6379/tcp)
+          echo "TEST_REDIS_PORT=${address##*:}" >> "$GITHUB_ENV"
+
       - name: Run full test suite
         run: npx nx run-many -t test,test:database --outputStyle=static
+
+      - name: Remove Valkey
+        if: always()
+        run: docker rm --force --volumes "$VALKEY_CONTAINER"
