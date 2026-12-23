@@ -13,11 +13,11 @@
 	const theme = getThemeContext();
 	let searchModal = $state<SearchModal | null>(null);
 	const NEXT_THEME_MESSAGE = {
-		system: 'Switch to light theme',
-		light: 'Switch to dark theme',
-		dark: 'Use system theme'
+		system: 'Helles Erscheinungsbild verwenden',
+		light: 'Dunkles Erscheinungsbild verwenden',
+		dark: 'Erscheinungsbild des Systems verwenden'
 	};
-	const themeMessage = NEXT_THEME_MESSAGE[theme.current];
+	const themeMessage = $derived(NEXT_THEME_MESSAGE[theme.current]);
 
 	async function openUpload() {
 		uploadOpen.set(true);
@@ -77,7 +77,13 @@
 		{/if}
 	</Button>
 
-	<Button type="button" variant="primary" onclick={() => void openUpload()} class="ml-2">
+	<Button
+		type="button"
+		variant="primary"
+		onclick={() => void openUpload()}
+		aria-label="Hochladen"
+		class="ml-2"
+	>
 		<Upload size={15} />
 		<span class="hidden sm:inline">Hochladen</span>
 	</Button>

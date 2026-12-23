@@ -20,6 +20,8 @@
 	let error = $state('');
 	let highlighted = $state(0);
 	let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+	// Answers can arrive in a different order. Only the latest search counts.
+	let latestSearch = 0;
 
 	let orderedResults = $derived(prioritizeNameMatches(results));
 	let visibleDocs = $derived<(Document | SearchResult)[]>(
@@ -34,10 +36,15 @@
 		return result.matchType === 'filename' || result.matchType === 'both' ? 0 : 1;
 	}
 
+	function cancelSearch() {
+		latestSearch += 1;
+		if (debounceTimer) clearTimeout(debounceTimer);
+	}
+
 	function onInput() {
 		highlighted = 0;
 		error = '';
-		if (debounceTimer) clearTimeout(debounceTimer);
+		cancelSearch();
 
 		const term = query.trim();
 		if (!term) {
@@ -51,9 +58,12 @@
 	}
 
 	async function runSearch(term: string) {
+		const search = latestSearch;
 		try {
-			results = await api.searchDocuments(term);
+			const found = await api.searchDocuments(term);
+			if (search === latestSearch) results = found;
 		} catch (cause) {
+			if (search !== latestSearch) return;
 			if (cause instanceof ApiError && cause.status === 404) {
 				results = [];
 			} else {
@@ -64,7 +74,7 @@
 				results = [];
 			}
 		} finally {
-			loading = false;
+			if (search === latestSearch) loading = false;
 		}
 	}
 
@@ -98,7 +108,8 @@
 
 	function close() {
 		searchOpen = false;
-		if (debounceTimer) clearTimeout(debounceTimer);
+		loading = false;
+		cancelSearch();
 	}
 
 	function onKeydown(event: KeyboardEvent) {

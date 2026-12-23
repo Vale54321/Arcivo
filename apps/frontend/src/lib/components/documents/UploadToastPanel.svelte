@@ -2,7 +2,7 @@
 	import { AlertCircle, CheckCircle, Info, Upload } from '@lucide/svelte';
 	import { fade } from 'svelte/transition';
 
-	type UploadMessage = { msg: string; type: 'success' | 'error' | 'info' };
+	type UploadMessage = { id: number; msg: string; type: 'success' | 'error' | 'info' };
 
 	let {
 		pendingFile,
@@ -15,13 +15,13 @@
 		checksumming: boolean;
 		uploadProgress: number;
 		uploadResults: UploadMessage[];
-		onDismiss: (index: number) => void;
+		onDismiss: (id: number) => void;
 	} = $props();
 </script>
 
 {#if uploadResults.length > 0 || pendingFile}
 	<div
-		class="fixed right-5 bottom-5 z-50 flex w-80 flex-col gap-2"
+		class="fixed right-5 bottom-5 z-40 flex w-80 flex-col gap-2"
 		transition:fade={{ duration: 150 }}
 	>
 		{#if pendingFile}
@@ -67,7 +67,7 @@
 				</div>
 			</div>
 		{/if}
-		{#each uploadResults as result, index (index)}
+		{#each uploadResults as result (result.id)}
 			<div
 				class="flex items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg
 				{result.type === 'success'
@@ -85,7 +85,7 @@
 				{/if}
 				<span class="flex-1">{result.msg}</span>
 				<button
-					onclick={() => onDismiss(index)}
+					onclick={() => onDismiss(result.id)}
 					class="-mr-1 shrink-0 rounded p-0.5 text-current opacity-50 transition-opacity hover:opacity-100"
 					aria-label="Schließen"
 				>

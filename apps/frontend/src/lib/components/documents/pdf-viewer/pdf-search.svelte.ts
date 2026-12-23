@@ -70,6 +70,7 @@ export class PdfSearchController {
 	}
 
 	clear(): void {
+		clearTimeout(this.#timer);
 		this.#generation += 1;
 		this.query = '';
 		this.results = [];
@@ -78,7 +79,6 @@ export class PdfSearchController {
 	}
 
 	destroy(): void {
-		clearTimeout(this.#timer);
 		this.clear();
 	}
 

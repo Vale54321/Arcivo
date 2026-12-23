@@ -132,6 +132,14 @@ describe(ArcivoApi.name, () => {
 			expect(error).toMatchObject({ status: 400, message, payload: body });
 		});
 
+		it('always has a message, also without a status text as in HTTP/2', async () => {
+			fetcher.mockImplementation(async () => new Response('<html>', { status: 502 }));
+			await expect(client.getCurrentUser()).rejects.toThrow('Unbekannter Fehler');
+
+			fetcher.mockResolvedValue(jsonResponse({ message: '', error: 'Conflict' }, { status: 409 }));
+			await expect(client.getCurrentUser()).rejects.toThrow('Conflict');
+		});
+
 		it('copes with errors that are not JSON', async () => {
 			fetcher.mockResolvedValue(new Response('<html>', { status: 502, statusText: 'Bad Gateway' }));
 

@@ -11,7 +11,7 @@
 
 	let { position, items, heading, onClose }: Props = $props();
 
-	const WIDTH = 176;
+	const WIDTH = 248;
 	const ITEM_HEIGHT = 40;
 
 	let placement = $derived.by(() => {
@@ -39,12 +39,10 @@
 		backdrop="transparent"
 		dismissOnContextMenu
 		style="left: {placement.left}px; top: {placement.top}px"
-		surfaceClass="min-w-44 py-1 text-sm"
+		surfaceClass="w-62 py-1 text-sm"
 	>
 		{#if heading}
-			<p
-				class="max-w-48 truncate px-3 py-1.5 text-xs font-medium text-neutral-400 dark:text-neutral-500"
-			>
+			<p class="truncate px-3 py-1.5 text-xs font-medium text-neutral-400 dark:text-neutral-500">
 				{heading}
 			</p>
 			<div class="my-1 border-t border-neutral-100 dark:border-neutral-800"></div>

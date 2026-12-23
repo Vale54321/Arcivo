@@ -1,6 +1,12 @@
 import { File, FileImage, FileSpreadsheet, FileText } from '@lucide/svelte';
 import { describe, expect, it } from 'vitest';
-import { formatSize, mimeIcon, mimeLabel, truncateFilename } from './document-formatters';
+import {
+	archiveFilename,
+	formatSize,
+	mimeIcon,
+	mimeLabel,
+	truncateFilename
+} from './document-formatters';
 
 describe('document formatters', () => {
 	it.each([
@@ -14,6 +20,15 @@ describe('document formatters', () => {
 	])('describes %s', (mimeType, icon, label) => {
 		expect(mimeIcon(mimeType)).toBe(icon);
 		expect(mimeLabel(mimeType)).toBe(label);
+	});
+
+	it.each([
+		['jahresbericht.pdf', 'jahresbericht.pdf'],
+		['Mietvertrag.DOCX', 'Mietvertrag.pdf'],
+		['Bericht 2026.12.odt', 'Bericht 2026.12.pdf'],
+		['ohne Endung', 'ohne Endung.pdf']
+	])('names the archive version of %s', (name, expected) => {
+		expect(archiveFilename(name)).toBe(expected);
 	});
 
 	it.each([

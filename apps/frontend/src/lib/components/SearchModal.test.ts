@@ -1,11 +1,12 @@
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { tick } from 'svelte';
 import { get } from 'svelte/store';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { api, ApiError, type SearchResult } from '$lib/api';
 import { documentViewer, searchQuery } from '$lib/stores';
-import { createDocument } from '$lib/testing/fixtures';
+import { createDeferred, createDocument } from '$lib/testing/fixtures';
 import SearchModal from './SearchModal.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -56,6 +57,39 @@ describe('SearchModal', () => {
 		await vi.waitFor(() => expect(names()).toEqual(['Miete (2026).pdf', 'Brief.pdf']));
 		expect(searchDocuments.mock.calls).toEqual([['miete']]);
 		expect(screen.getAllByText('Inhalt')).toHaveLength(1);
+	});
+
+	it('ignores a slow answer to an older search', async () => {
+		const slow = createDeferred<SearchResult[]>();
+		searchDocuments.mockReturnValueOnce(slow.promise).mockResolvedValueOnce([nameMatch]);
+		await openAndType('brief');
+		await vi.waitFor(() => expect(searchDocuments).toHaveBeenCalledTimes(1));
+
+		await userEvent.clear(field());
+		await userEvent.type(field(), 'miete');
+		await vi.waitFor(() => expect(names()).toEqual(['Miete (2026).pdf']));
+		slow.resolve([contentMatch]);
+		await slow.promise;
+		await tick();
+
+		expect(names()).toEqual(['Miete (2026).pdf']);
+	});
+
+	it('ignores a late error of an older search', async () => {
+		const slow = createDeferred<SearchResult[]>();
+		searchDocuments.mockReturnValueOnce(slow.promise).mockResolvedValueOnce([nameMatch]);
+		await openAndType('brief');
+		await vi.waitFor(() => expect(searchDocuments).toHaveBeenCalledTimes(1));
+
+		await userEvent.clear(field());
+		await userEvent.type(field(), 'miete');
+		await vi.waitFor(() => expect(names()).toHaveLength(1));
+		slow.reject(new ApiError(500, 'Kaputt'));
+		await slow.promise.catch(() => undefined);
+		await tick();
+
+		expect(screen.queryByText('Fehler 500: Kaputt')).toBeNull();
+		expect(names()).toEqual(['Miete (2026).pdf']);
 	});
 
 	it('marks the search term in the name, also with special characters', async () => {

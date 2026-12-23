@@ -4,6 +4,8 @@
 @source '../../../../libs/ui-components/src';
 
 @variant dark (&:where(.dark, .dark *));
+/* Phones and tablets, where nothing can appear on hover. */
+@custom-variant touch (@media (hover: none) or (pointer: coarse));
 
 @layer base {
 	html {

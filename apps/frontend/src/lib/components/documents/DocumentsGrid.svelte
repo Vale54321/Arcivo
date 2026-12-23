@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Archive, Download, Trash2, File as FileIcon } from '@lucide/svelte';
+	import { Archive, Download, EllipsisVertical, Trash2, File as FileIcon } from '@lucide/svelte';
 	import type { Document } from '$lib/api';
 	import { Button, Spinner } from '@arcivo/ui-components';
 	import DocumentThumbnail from './DocumentThumbnail.svelte';
@@ -100,20 +100,35 @@
 							</div>
 						{/if}
 					</button>
-					<p
-						class="line-clamp-2 text-sm font-medium break-words text-neutral-800 dark:text-neutral-200"
-						title={displayTitle(doc)}
-					>
-						{doc.title ?? truncateFilename(doc.name)}
-					</p>
-					<p class="mt-0.5 text-xs text-neutral-400">
-						{formatSize(doc.size)} · {displayDate(doc)}
-					</p>
+					<div class="flex items-start">
+						<div class="min-w-0 flex-1">
+							<p
+								class="line-clamp-2 text-sm font-medium break-words text-neutral-800 dark:text-neutral-200"
+								title={displayTitle(doc)}
+							>
+								{doc.title ?? truncateFilename(doc.name)}
+							</p>
+							<p class="mt-0.5 text-xs text-neutral-400">
+								{formatSize(doc.size)} · {displayDate(doc)}
+							</p>
+						</div>
+						<div class="-mr-2 hidden touch:block">
+							<Button
+								variant="ghost"
+								iconOnly
+								onclick={(e) => onOpenContextMenu(e, doc)}
+								aria-label={`Aktionen für ${displayTitle(doc)}`}
+								aria-haspopup="menu"
+							>
+								<EllipsisVertical size={18} />
+							</Button>
+						</div>
+					</div>
 					{#if doc.tags.length > 0}
 						<div class="mt-2"><DocumentTags tags={doc.tags} /></div>
 					{/if}
 					<div
-						class="mt-2 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100"
+						class="mt-2 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 touch:hidden"
 					>
 						<Button
 							variant="ghost"

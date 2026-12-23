@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Archive, Download, Info, Trash2 } from '@lucide/svelte';
+	import { Archive, Download, FileText, Info, Trash2 } from '@lucide/svelte';
 	import type { Document } from '$lib/api';
 	import ContextMenu from '$lib/components/ui/ContextMenu.svelte';
 	import { displayTitle } from './document-formatters';
@@ -11,6 +11,7 @@
 		state,
 		onClose,
 		onOpenArchive,
+		onDownloadArchive,
 		onDownloadOriginal,
 		onOpenInfo,
 		onDelete
@@ -18,6 +19,7 @@
 		state: ContextState | null;
 		onClose: () => void;
 		onOpenArchive: (doc: Document) => void;
+		onDownloadArchive: (doc: Document) => void;
 		onDownloadOriginal: (doc: Document) => void;
 		onOpenInfo: (doc: Document) => void;
 		onDelete: (doc: Document) => void;
@@ -27,8 +29,17 @@
 		if (!state) return [];
 		const doc = state.doc;
 		return [
-			{ label: 'Archiv öffnen', icon: Archive, onSelect: () => onOpenArchive(doc) },
-			{ label: 'Herunterladen', icon: Download, onSelect: () => onDownloadOriginal(doc) },
+			{ label: 'Archiv öffnen', icon: FileText, onSelect: () => onOpenArchive(doc) },
+			{
+				label: 'Original herunterladen',
+				icon: Download,
+				onSelect: () => onDownloadOriginal(doc)
+			},
+			{
+				label: 'Archivversion herunterladen',
+				icon: Archive,
+				onSelect: () => onDownloadArchive(doc)
+			},
 			{ label: 'Information', icon: Info, onSelect: () => onOpenInfo(doc) },
 			{
 				label: 'Löschen',

@@ -14,6 +14,7 @@ import {
   expectUploaded,
   fixture,
   openDocument,
+  openDocumentMenu,
   upload,
 } from './library.js';
 import { takeScreenshot } from './screenshot.js';
@@ -53,6 +54,7 @@ test('uploads files, creates previews and shows them', async ({ page }) => {
   await takeScreenshot(page, 'viewer-word');
   const download = page.waitForEvent('download');
   await word.getByRole('button', { name: 'PDF herunterladen' }).click();
+  expect((await download).suggestedFilename()).toBe('mietvertrag.pdf');
   const downloaded = readFileSync(await (await download).path());
   expect(downloaded.subarray(0, 5).toString()).toBe('%PDF-');
 });
@@ -108,14 +110,7 @@ test('recognizes a file that was already uploaded', async ({ page }) => {
   await expect(documentCard(page, 'kopie.md')).toHaveCount(0);
 });
 
-test('moves a document to the trash and restores it on upload', async ({
-  page,
-  isMobile,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name === 'iphone',
-    'the app offers no way to delete on an iPhone: no hover, and Safari has no long press menu event',
-  );
+test('moves a document to the trash and restores it on upload', async ({ page, isMobile }) => {
   const headers = await logInAsNewUser(page);
   await upload(page, fixture('notizen.md'));
   await expectThumbnail(page, 'notizen.md');
@@ -124,9 +119,10 @@ test('moves a document to the trash and restores it on upload', async ({
   const card = documentCard(page, 'notizen.md');
   if (isMobile) {
     // The buttons on the card appear on hover, which touch screens do not have.
-    // A right click stands for the long press on Android.
-    await card.click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Löschen' }).click();
+    await expect(card.getByTitle('Löschen')).toBeHidden();
+    const menu = await openDocumentMenu(card, 'notizen.md', isMobile);
+    await takeScreenshot(page, 'document-menu-button');
+    await menu.getByRole('menuitem', { name: 'Löschen' }).click();
   } else {
     await card.hover();
     await card.getByTitle('Löschen').click();

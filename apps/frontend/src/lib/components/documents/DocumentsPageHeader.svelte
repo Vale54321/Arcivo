@@ -12,22 +12,25 @@
 		onSetViewMode
 	}: {
 		activeSearch: string;
-		documentCount: number;
-		resultCount: number;
+		/** Without a number, for example after an error, no count is shown. */
+		documentCount?: number;
+		resultCount?: number;
 		viewMode: ViewMode;
 		onSetViewMode: (mode: ViewMode) => void;
 	} = $props();
+
+	let description = $derived.by(() => {
+		if (activeSearch) {
+			if (resultCount === undefined) return undefined;
+			return `${resultCount} Ergebnis${resultCount !== 1 ? 'se' : ''} für „${activeSearch}"`;
+		}
+		if (documentCount === undefined) return undefined;
+		return `${documentCount} Dokument${documentCount !== 1 ? 'e' : ''} gespeichert`;
+	});
 </script>
 
 <div class="mb-8 flex items-center justify-between">
-	<Header
-		level={1}
-		title="Dokumente"
-		description={activeSearch
-			? `${resultCount} Ergebnis${resultCount !== 1 ? 'se' : ''} für „${activeSearch}"`
-			: `${documentCount} Dokument${documentCount !== 1 ? 'e' : ''} gespeichert`}
-		class="!mb-0"
-	/>
+	<Header level={1} title="Dokumente" {description} class="!mb-0" />
 	<div
 		class="flex items-center gap-1 rounded-lg border border-neutral-200 bg-neutral-50 p-1 dark:border-neutral-800 dark:bg-neutral-900"
 	>

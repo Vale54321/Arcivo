@@ -6,7 +6,7 @@
 	import { polyfillReadableStreamAsyncIterator } from '$lib/polyfills/readable-stream-async-iterator';
 	import { Spinner } from '@arcivo/ui-components';
 	import DocumentDetailsPanel from './DocumentDetailsPanel.svelte';
-	import { displayTitle } from './document-formatters';
+	import { archiveFilename, displayTitle } from './document-formatters';
 	import PdfPage from './pdf-viewer/PdfPage.svelte';
 	import PdfSearchPanel from './pdf-viewer/PdfSearchPanel.svelte';
 	import PdfViewerError from './pdf-viewer/PdfViewerError.svelte';
@@ -36,6 +36,8 @@
 	let pageNumber = $state(1);
 	let pageCount = $state(0);
 	let zoom = $state(100);
+	// The zoom that the page really has while it is fitted to the window.
+	let fittedZoom = 100;
 	let rotation = $state(0);
 	let fitMode = $state<'height' | 'width' | 'custom'>('height');
 	let searchOpen = $state(false);
@@ -98,8 +100,12 @@
 	}
 
 	function changeZoom(delta: number): void {
+		// Continues from the size that is on the screen.
+		const current = fitMode === 'custom' ? zoom : fittedZoom;
+		// A page fitted to a small window can be below the minimum already.
+		const minimum = Math.min(25, current);
 		fitMode = 'custom';
-		zoom = Math.min(300, Math.max(25, zoom + delta));
+		zoom = Math.round(Math.min(300, Math.max(minimum, current + delta)));
 	}
 
 	function resetZoom(): void {
@@ -109,8 +115,11 @@
 
 	// The search and the details use the same place, so only one of them is open.
 	function openSearch(): void {
+		if (searchOpen) return;
 		searchOpen = true;
 		detailsOpen = false;
+		// The word from the last time is still in the field.
+		if (search.input.trim()) void search.run(pdfDocument, search.input);
 	}
 
 	function closeSearch(): void {
@@ -177,7 +186,7 @@
 			const url = URL.createObjectURL(source);
 			const anchor = document.createElement('a');
 			anchor.href = url;
-			anchor.download = `${doc.name}.pdf`;
+			anchor.download = archiveFilename(doc.name);
 			anchor.click();
 			URL.revokeObjectURL(url);
 		} catch (error) {
@@ -238,6 +247,7 @@
 					{fitMode}
 					query={search.query}
 					pageTextCache={search.pageTextCache}
+					onFit={(value) => (fittedZoom = value)}
 					onError={showError}
 				/>
 			{:else}

@@ -56,6 +56,19 @@ describe(PdfSearchController.name, () => {
 		expect(search.status).toBe('2 von 2');
 	});
 
+	it('does not start a scheduled search after it was closed', async () => {
+		vi.useFakeTimers();
+		const { document, getPage } = createDocument('rent');
+		search.input = 'rent';
+
+		search.schedule(document);
+		search.clear();
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(getPage).not.toHaveBeenCalled();
+		expect(search.query).toBe('');
+	});
+
 	it('explains why there are no matches', async () => {
 		const { document } = createDocument('text');
 		expect(search.status).toBe('Suchbegriff eingeben');

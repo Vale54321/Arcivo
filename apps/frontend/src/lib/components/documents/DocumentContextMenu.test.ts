@@ -9,6 +9,7 @@ describe('DocumentContextMenu', () => {
 	const actions = {
 		onClose: vi.fn(),
 		onOpenArchive: vi.fn(),
+		onDownloadArchive: vi.fn(),
 		onDownloadOriginal: vi.fn(),
 		onOpenInfo: vi.fn(),
 		onDelete: vi.fn()
@@ -25,7 +26,8 @@ describe('DocumentContextMenu', () => {
 
 	it.each([
 		['Archiv öffnen', 'onOpenArchive'],
-		['Herunterladen', 'onDownloadOriginal'],
+		['Original herunterladen', 'onDownloadOriginal'],
+		['Archivversion herunterladen', 'onDownloadArchive'],
 		['Information', 'onOpenInfo'],
 		['Löschen', 'onDelete']
 	] as const)('closes and runs only the action "%s"', async (name, action) => {
