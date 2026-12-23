@@ -1,0 +1,78 @@
+# Isolated stack for the end-to-end tests. Start it with `npm run e2e`.
+#
+# No fixed container names, no published ports and no bind mounts: several runs
+# can share one Docker daemon, and the daemon may run on another machine, as it
+# does in CI. All data is thrown away with the containers.
+services:
+  database:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: arcivo
+      POSTGRES_PASSWORD: e2e-only-password
+      POSTGRES_DB: arcivo
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      # Checks TCP on purpose. While the image initializes the database, a
+      # temporary server already answers on the Unix socket.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U arcivo -d arcivo']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: valkey/valkey:9
+    healthcheck:
+      test: ['CMD-SHELL', 'valkey-cli ping | grep -q PONG']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  gotenberg:
+    image: gotenberg/gotenberg:8
+
+  # The same image that is published for production, including the frontend.
+  backend:
+    build:
+      context: .
+      dockerfile: ./apps/backend/Dockerfile
+      target: production
+    environment:
+      NODE_ENV: production
+      DB_HOST: database
+      DB_PASSWORD: e2e-only-password
+      REDIS_HOST: redis
+      GOTENBERG_URL: http://gotenberg:3000
+      JWT_SECRET: e2e-only-secret-that-protects-nothing
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      gotenberg:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/login/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 2s
+      timeout: 5s
+      retries: 45
+
+  playwright:
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: ./apps/e2e/Dockerfile
+    environment:
+      BASE_URL: http://backend:3000
+    depends_on:
+      backend:
+        condition: service_healthy
+    init: true
+    # Chromium crashes on larger pages with Docker's default of 64 MB.
+    shm_size: 1gb

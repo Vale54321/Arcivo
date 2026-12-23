@@ -1,0 +1,58 @@
+name: End-to-end tests
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    name: All browsers
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Runs share one Docker daemon, so each one needs its own project name.
+      E2E_PROJECT_NAME: arcivo-e2e-${{ forgejo.run_id }}-${{ forgejo.run_attempt }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Run end-to-end tests
+        run: npm run e2e
+
+      # The actions/upload-artifact versions from v4 on refuse to run on Forgejo.
+      - name: Upload screenshots
+        if: always()
+        uses: forgejo/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: apps/e2e/artifacts/screenshots
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload report, traces and service logs
+        if: failure()
+        uses: forgejo/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            apps/e2e/artifacts/report
+            apps/e2e/artifacts/test-results
+            apps/e2e/artifacts/services.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      # The script cleans up after itself. This is for runs that were killed.
+      - name: Remove test containers
+        if: always()
+        run: docker compose --project-name "$E2E_PROJECT_NAME" --file compose.test.yml --profile test down --volumes --remove-orphans --rmi local
