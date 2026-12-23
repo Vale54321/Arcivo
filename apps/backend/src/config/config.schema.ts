@@ -7,6 +7,8 @@ export const configValidationSchema = Joi.object({
   // proxies in front of the backend, or a comma-separated list of their
   // addresses or subnets. Without it, all clients behind a proxy share one
   // address and therefore one login rate limit.
+  // Keep it at 0 if clients reach the backend directly. Otherwise they can forge
+  // the header and bypass the login rate limit.
   TRUST_PROXY: Joi.alternatives()
     .try(Joi.number().integer().min(0), Joi.string().invalid('true'))
     .default(0),

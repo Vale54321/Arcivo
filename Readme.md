@@ -175,6 +175,7 @@ services:
       GOTENBERG_URL: http://gotenberg:3000
       JWT_SECRET: ${JWT_SECRET}
       # Number of reverse proxies in front of the backend, see below.
+      # Warning: use 0 without a proxy. Otherwise clients can bypass the login limit.
       TRUST_PROXY: 1
     volumes:
       - ./data/library:/app/library
