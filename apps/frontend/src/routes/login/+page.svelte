@@ -2,18 +2,48 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
+	import Notice from '$lib/components/Notice.svelte';
+	import { KeyRound } from '@lucide/svelte';
 	import { ArcivoLogo, Button, Input, Modal } from '@arcivo/ui-components';
-	import { ApiError, api } from '$lib/api';
+	import { ApiError, api, type LoginOptions } from '$lib/api';
 	import { getAccessToken, setAccessToken } from '$lib/auth';
+	import { takeRedirectResult } from '$lib/auth/redirect-errors';
 
 	let email = $state('');
 	let password = $state('');
 	let error = $state('');
 	let submitting = $state(false);
 
+	let options = $state<LoginOptions>({ passwordLoginEnabled: true, redirectProviders: [] });
+	let passwordFormRequested = $state(false);
+	let openingProvider = $state<string | null>(null);
+
+	const showPasswordForm = $derived(
+		options.passwordLoginEnabled || options.redirectProviders.length === 0 || passwordFormRequested
+	);
+
 	onMount(() => {
-		if (getAccessToken()) void goto(resolve('/'), { replaceState: true });
+		if (getAccessToken()) {
+			void goto(resolve('/'), { replaceState: true });
+			return;
+		}
+		error = takeRedirectResult().error ?? '';
+		// Without an answer, the password form still works.
+		void api
+			.getLoginOptions()
+			.then((result) => (options = result))
+			.catch(() => undefined);
+
+		// The browser can show the page as it was when the user comes back.
+		const reset = () => (openingProvider = null);
+		window.addEventListener('pageshow', reset);
+		return () => window.removeEventListener('pageshow', reset);
 	});
+
+	function openProvider(id: string) {
+		openingProvider = id;
+		window.location.assign(api.providerLoginUrl(id));
+	}
 
 	async function submit() {
 		if (submitting) return;
@@ -29,9 +59,11 @@
 				cause instanceof ApiError
 					? cause.status === 401
 						? 'E-Mail-Adresse oder Passwort ist falsch.'
-						: cause.status === 429
-							? rateLimitMessage(cause.payload)
-							: cause.message
+						: cause.status === 403
+							? 'Die Anmeldung mit Passwort ist ausgeschaltet. Bitte nutze den anderen Weg.'
+							: cause.status === 429
+								? rateLimitMessage(cause.payload)
+								: cause.message
 					: 'Die Anmeldung ist derzeit nicht verfügbar.';
 		} finally {
 			submitting = false;
@@ -77,51 +109,78 @@
 		</div>
 	{/snippet}
 
-	<form
-		onsubmit={(event) => {
-			event.preventDefault();
-			void submit();
-		}}
-		class="space-y-4"
-	>
-		<Input
-			bind:value={email}
-			label="E-Mail-Adresse"
-			type="email"
-			autocomplete="email"
-			required
-			maxlength={320}
-			placeholder="name@example.com"
-		/>
-
-		<Input
-			bind:value={password}
-			label="Passwort"
-			type="password"
-			autocomplete="current-password"
-			required
-			minlength={8}
-			maxlength={128}
-		/>
-
+	<div class="space-y-4">
 		{#if error}
-			<p
-				role="alert"
-				class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"
-			>
-				{error}
-			</p>
+			<Notice kind="error">{error}</Notice>
 		{/if}
 
-		<Button
-			type="submit"
-			variant="primary"
-			size="lg"
-			fullWidth
-			loading={submitting}
-			loadingLabel="Anmeldung wird verarbeitet"
-		>
-			Anmelden
-		</Button>
-	</form>
+		{#each options.redirectProviders as provider (provider.id)}
+			<Button
+				variant={showPasswordForm ? 'outline' : 'primary'}
+				size="lg"
+				fullWidth
+				onclick={() => openProvider(provider.id)}
+				loading={openingProvider === provider.id}
+				loadingLabel="Anbieter wird geöffnet"
+			>
+				{#snippet leading()}<KeyRound size={16} />{/snippet}
+				<span class="truncate">Mit {provider.name} anmelden</span>
+			</Button>
+		{/each}
+
+		{#if options.redirectProviders.length > 0 && showPasswordForm}
+			<div class="flex items-center gap-3 text-xs text-neutral-400" role="separator">
+				<span class="h-px flex-1 bg-neutral-200 dark:bg-neutral-800"></span>
+				oder
+				<span class="h-px flex-1 bg-neutral-200 dark:bg-neutral-800"></span>
+			</div>
+		{/if}
+
+		{#if showPasswordForm}
+			<form
+				onsubmit={(event) => {
+					event.preventDefault();
+					void submit();
+				}}
+				class="space-y-4"
+			>
+				<Input
+					bind:value={email}
+					label="E-Mail-Adresse"
+					type="email"
+					autocomplete="email"
+					required
+					maxlength={320}
+					placeholder="name@example.com"
+				/>
+
+				<Input
+					bind:value={password}
+					label="Passwort"
+					type="password"
+					autocomplete="current-password"
+					required
+					minlength={8}
+					maxlength={128}
+				/>
+
+				<Button
+					type="submit"
+					variant="primary"
+					size="lg"
+					fullWidth
+					loading={submitting}
+					loadingLabel="Anmeldung wird verarbeitet"
+				>
+					Anmelden
+				</Button>
+			</form>
+		{:else}
+			<div class="text-center">
+				<Button variant="link" size="sm" onclick={() => (passwordFormRequested = true)}>
+					Als Administrator mit Passwort anmelden
+				</Button>
+			</div>
+		{/if}
+	</div>
 </Modal>

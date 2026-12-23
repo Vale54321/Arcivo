@@ -17,3 +17,4 @@ export { default as Modal } from './Modal.svelte';
 export type { ModalSize } from './Modal.svelte';
 export { default as Combobox } from './Combobox.svelte';
 export type { ComboboxGroup, ComboboxItem } from './combobox';
+export { default as Switch } from './Switch.svelte';

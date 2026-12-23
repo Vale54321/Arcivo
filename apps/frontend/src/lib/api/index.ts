@@ -1,5 +1,5 @@
 export { ApiError, ArcivoApi, createApiClient } from './client';
-export type { ApiClientOptions, FetchLike } from './client';
+export type { ApiClientOptions, FetchLike, SessionState } from './client';
 export type {
 	Document,
 	AccessTokenResponse,
@@ -8,9 +8,13 @@ export type {
 	DocumentCustomField,
 	DocumentDetails,
 	DocumentTag,
+	LinkedIdentity,
+	LoginOptions,
 	MatchType,
 	SearchResult,
 	SerializedBuffer,
+	ServerSettings,
+	SettingChanges,
 	Tag,
 	TagColor,
 	TrashedDocument,

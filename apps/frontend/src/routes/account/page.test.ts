@@ -14,6 +14,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 describe('account page', () => {
 	const getCurrentUser = vi.spyOn(api, 'getCurrentUser');
 	const updateUser = vi.spyOn(api, 'updateUser');
+	const logout = vi.spyOn(api, 'logout');
 	const user = createUser();
 	const nameField = () => screen.findByLabelText<HTMLInputElement>(/Anzeigename/);
 	const save = () => userEvent.click(screen.getByRole('button', { name: 'Änderungen speichern' }));
@@ -21,6 +22,12 @@ describe('account page', () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
 		vi.spyOn(api, 'getUsers').mockResolvedValue([]);
+		vi.spyOn(api, 'getIdentities').mockResolvedValue([]);
+		vi.spyOn(api, 'getLoginOptions').mockResolvedValue({
+			passwordLoginEnabled: true,
+			redirectProviders: []
+		});
+		logout.mockResolvedValue();
 		getCurrentUser.mockResolvedValue(user);
 	});
 
@@ -81,7 +88,20 @@ describe('account page', () => {
 
 		await userEvent.click(screen.getByRole('button', { name: 'Abmelden' }));
 
+		expect(logout).toHaveBeenCalledTimes(1);
 		expect(getAccessToken()).toBeNull();
 		expect(goto).toHaveBeenCalledWith('/login', { replaceState: true });
+	});
+
+	it('stays signed in while the session on the server cannot be ended', async () => {
+		logout.mockRejectedValue(new TypeError('network error'));
+		setAccessToken('token');
+		render(AccountPage);
+		await nameField();
+
+		await userEvent.click(screen.getByRole('button', { name: 'Abmelden' }));
+
+		expect((await screen.findByRole('alert')).textContent).toContain('fehlgeschlagen');
+		expect(getAccessToken()).toBe('token');
 	});
 });

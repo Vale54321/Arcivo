@@ -1,1 +1,7 @@
-export { accessToken, clearAccessToken, getAccessToken, setAccessToken } from './session';
+export {
+	accessToken,
+	clearAccessToken,
+	getAccessToken,
+	isAccessTokenExpiring,
+	setAccessToken
+} from './session';

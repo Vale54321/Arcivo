@@ -38,7 +38,7 @@ describe(EventStreamClient.name, () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		fetcher.mockReset().mockImplementation(async () => openStream());
 		token = 'token';
-		client = new EventStreamClient('/events', () => token);
+		client = new EventStreamClient('/events', async () => token);
 	});
 
 	afterEach(() => {

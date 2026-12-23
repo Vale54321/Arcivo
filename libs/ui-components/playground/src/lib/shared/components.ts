@@ -10,6 +10,7 @@ import ModalShowcase from '../components/modal/ModalShowcase.svelte';
 import NavItemShowcase from '../components/nav-item/NavItemShowcase.svelte';
 import OverlayShowcase from '../components/overlay/OverlayShowcase.svelte';
 import SpinnerShowcase from '../components/spinner/SpinnerShowcase.svelte';
+import SwitchShowcase from '../components/switch/SwitchShowcase.svelte';
 import ThemeToggleShowcase from '../components/theme-toggle/ThemeToggleShowcase.svelte';
 
 export type ComponentId =
@@ -24,6 +25,7 @@ export type ComponentId =
   | 'nav-item'
   | 'overlay'
   | 'spinner'
+  | 'switch'
   | 'theme-toggle';
 
 export interface ComponentDefinition {
@@ -101,6 +103,12 @@ export const components: ComponentDefinition[] = [
     name: 'Spinner',
     description: 'Indicates loading or pending work without interrupting the flow.',
     showcase: SpinnerShowcase,
+  },
+  {
+    id: 'switch',
+    name: 'Switch',
+    description: 'Turns a setting on or off, with a description and an error message.',
+    showcase: SwitchShowcase,
   },
   {
     id: 'theme-toggle',

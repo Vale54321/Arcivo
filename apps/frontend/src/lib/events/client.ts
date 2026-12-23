@@ -23,7 +23,7 @@ export class EventStreamClient {
 
 	constructor(
 		private readonly url: string,
-		private readonly accessToken: () => string | null
+		private readonly accessToken: () => Promise<string | null>
 	) {}
 
 	connect(): void {
@@ -57,18 +57,20 @@ export class EventStreamClient {
 	}
 
 	private async open(reconnecting: boolean): Promise<void> {
-		const token = this.accessToken();
-		if (!token) {
-			this.statusStore.set('closed');
-			return;
-		}
-
 		this.statusStore.set(reconnecting ? 'reconnecting' : 'connecting');
 		const controller = new AbortController();
 		this.controller = controller;
 		let shouldReconnect = true;
 
 		try {
+			const token = await this.accessToken();
+			if (controller.signal.aborted) return;
+			if (!token) {
+				shouldReconnect = false;
+				this.statusStore.set('closed');
+				return;
+			}
+
 			const response = await fetch(this.url, {
 				headers: {
 					Accept: 'text/event-stream',

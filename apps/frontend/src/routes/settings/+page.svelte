@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Area, Combobox, Header, type ComboboxGroup } from '@arcivo/ui-components';
+	import SettingsTabs from '$lib/components/settings/SettingsTabs.svelte';
 	import { getThemeContext } from '$lib/state/theme.svelte';
 
 	type ViewMode = 'grid' | 'list';
@@ -47,6 +48,7 @@
 
 <div class="mx-auto w-full max-w-3xl">
 	<Header level={1} title="Einstellungen" description="Passe Arcivo an deine Arbeitsweise an." />
+	<SettingsTabs />
 
 	<div class="space-y-6">
 		<Area title="Darstellung" description="Wähle, wie Arcivo auf diesem Gerät dargestellt wird.">

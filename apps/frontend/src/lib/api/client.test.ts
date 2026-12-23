@@ -7,6 +7,7 @@ const validUser = {
 	email: 'ada@example.com',
 	displayName: 'Ada Lovelace',
 	isAdmin: false,
+	hasPassword: true,
 	createdAt: '2026-08-01T00:00:00.000Z',
 	updatedAt: '2026-08-02T00:00:00.000Z'
 };
@@ -189,7 +190,7 @@ describe(ArcivoApi.name, () => {
 
 		describe('with progress', () => {
 			class FakeRequest extends EventTarget {
-				static last: FakeRequest;
+				static last?: FakeRequest;
 				readonly upload = new EventTarget();
 				readonly headers: Record<string, string> = {};
 				status = 0;
@@ -215,13 +216,22 @@ describe(ArcivoApi.name, () => {
 				}
 			}
 
-			beforeEach(() => vi.stubGlobal('XMLHttpRequest', FakeRequest));
+			/** The upload starts after the session was renewed, if that is needed. */
+			async function sentRequest(): Promise<FakeRequest> {
+				await vi.waitFor(() => expect(FakeRequest.last?.send).toHaveBeenCalled());
+				return FakeRequest.last!;
+			}
+
+			beforeEach(() => {
+				FakeRequest.last = undefined;
+				vi.stubGlobal('XMLHttpRequest', FakeRequest);
+			});
 			afterEach(() => vi.unstubAllGlobals());
 
 			it('reports the progress and the result', async () => {
 				const onProgress = vi.fn();
 				const upload = client.uploadDocument(file, { checksum: 'abc', onProgress });
-				const request = FakeRequest.last;
+				const request = await sentRequest();
 
 				request.upload.dispatchEvent(
 					new ProgressEvent('progress', { lengthComputable: true, loaded: 1, total: 3 })
@@ -241,18 +251,20 @@ describe(ArcivoApi.name, () => {
 
 			it('reports API errors and signs out when unauthorized', async () => {
 				setAccessToken('expired');
+				// The session is over too, so it cannot be renewed.
+				fetcher.mockResolvedValue(jsonResponse({}, { status: 401 }));
 				const upload = client.uploadDocument(file, { checksum: 'abc', onProgress: vi.fn() });
 
-				FakeRequest.last.answer(401, { message: 'Unauthorized' });
+				(await sentRequest()).answer(401, { message: 'Unauthorized' });
 
 				await expect(upload).rejects.toMatchObject({ status: 401, message: 'Unauthorized' });
-				expect(getAccessToken()).toBeNull();
+				await vi.waitFor(() => expect(getAccessToken()).toBeNull());
 			});
 
 			it('reports a lost connection', async () => {
 				const upload = client.uploadDocument(file, { checksum: 'abc', onProgress: vi.fn() });
 
-				FakeRequest.last.dispatchEvent(new Event('error'));
+				(await sentRequest()).dispatchEvent(new Event('error'));
 
 				await expect(upload).rejects.toThrow('Network request failed');
 			});
@@ -265,11 +277,55 @@ describe(ArcivoApi.name, () => {
 					signal: controller.signal
 				});
 
+				const request = await sentRequest();
 				controller.abort();
 
 				await expect(upload).rejects.toMatchObject({ name: 'AbortError' });
-				expect(FakeRequest.last.abort).toHaveBeenCalledTimes(1);
+				expect(request.abort).toHaveBeenCalledTimes(1);
 			});
+		});
+	});
+
+	describe('when the access token was rejected', () => {
+		function createClient(answer: (path: string, refreshed: boolean) => Response) {
+			const paths: string[] = [];
+			let refreshed = false;
+			const client = new ArcivoApi({
+				baseUrl: 'https://example.test',
+				accessToken: () => 'token',
+				fetch: async (input) => {
+					const path = new URL(String(input)).pathname;
+					paths.push(path);
+					const response = answer(path, refreshed);
+					if (path === '/v1/auth/refresh') refreshed = response.ok;
+					return response;
+				}
+			});
+			return { client, paths };
+		}
+
+		it('renews the session once for all requests and repeats them', async () => {
+			const { client, paths } = createClient((path, refreshed) => {
+				if (path === '/v1/auth/refresh') return jsonResponse({ accessToken: 'new' });
+				return refreshed ? jsonResponse(validUser) : jsonResponse({}, { status: 401 });
+			});
+
+			await expect(
+				Promise.all([client.getCurrentUser(), client.getCurrentUser()])
+			).resolves.toEqual([validUser, validUser]);
+			expect(paths.filter((path) => path === '/v1/auth/refresh')).toHaveLength(1);
+		});
+
+		it('fails without another attempt when the session has ended', async () => {
+			const { client, paths } = createClient(() => jsonResponse({}, { status: 401 }));
+
+			await expect(client.getCurrentUser()).rejects.toMatchObject({ status: 401 });
+			expect(paths).toEqual(['/v1/users/me', '/v1/auth/refresh']);
+		});
+
+		it('tells an unreachable server from an ended session', async () => {
+			const { client } = createClient(() => jsonResponse({}, { status: 503 }));
+			await expect(client.refreshSession()).resolves.toBe('unavailable');
 		});
 	});
 });

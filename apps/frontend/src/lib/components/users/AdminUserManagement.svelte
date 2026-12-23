@@ -143,6 +143,9 @@
 		try {
 			await api.resetUserPassword(editingUserId, { password: resetPassword });
 			resetPassword = '';
+			users = users.map((user) =>
+				user.id === editingUserId ? { ...user, hasPassword: true } : user
+			);
 			editSuccess = 'Passwort wurde zurückgesetzt.';
 			success = 'Passwort wurde zurückgesetzt.';
 		} catch (cause) {
@@ -356,6 +359,11 @@
 								<p class="truncate text-sm text-neutral-500 dark:text-neutral-400">
 									{user.email}
 								</p>
+								{#if !user.hasPassword}
+									<p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+										Meldet sich ohne Passwort an
+									</p>
+								{/if}
 							</div>
 							<Button type="button" size="md" onclick={() => beginEdit(user)}>Bearbeiten</Button>
 						</div>

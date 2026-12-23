@@ -1,5 +1,6 @@
 import type {
 	AccessTokenResponse,
+	AuthorizationUrlResponse,
 	CreateTagRequest,
 	CreateUserRequest,
 	DocumentCustomField,
@@ -10,8 +11,13 @@ import type {
 	DocumentTagResponse,
 	DocumentUploadResponse,
 	DocumentUploadStatus,
+	IdentityResponse,
+	LoginOptionsResponse,
 	ResetUserPasswordRequest,
 	SerializedBuffer,
+	SettingChanges,
+	SettingsResponse,
+	TestProviderResponse,
 	TagColor,
 	TagResponse,
 	TrashedDocumentResponse,
@@ -38,7 +44,18 @@ export type User = UserResponse;
 export type CreateUserInput = CreateUserRequest;
 export type UpdateUserInput = UpdateUserRequest;
 export type ResetUserPasswordInput = ResetUserPasswordRequest;
-export type { AccessTokenResponse, DocumentCustomField, SerializedBuffer, TagColor };
+export type AuthorizationUrl = AuthorizationUrlResponse;
+export type LinkedIdentity = IdentityResponse;
+export type LoginOptions = LoginOptionsResponse;
+export type ProviderTestResult = TestProviderResponse;
+export type ServerSettings = SettingsResponse;
+export type {
+	AccessTokenResponse,
+	DocumentCustomField,
+	SerializedBuffer,
+	SettingChanges,
+	TagColor
+};
 
 /** Browser transport options; these are not serialized as an API JSON payload. */
 export interface UploadDocumentOptions {

@@ -6,6 +6,7 @@
 	import { clearAccessToken } from '$lib/auth';
 	import { Area, Button, Header, Input, Spinner } from '@arcivo/ui-components';
 	import { setCurrentUser } from '$lib/state/current-user';
+	import LinkedAccounts from '$lib/components/account/LinkedAccounts.svelte';
 	import AdminUserManagement from '$lib/components/users/AdminUserManagement.svelte';
 	import { LogOut } from '@lucide/svelte';
 
@@ -61,6 +62,15 @@
 	}
 
 	async function logout() {
+		error = '';
+		success = '';
+		try {
+			await api.logout();
+		} catch {
+			// Otherwise the session would still be there after a reload.
+			error = 'Die Abmeldung ist fehlgeschlagen. Bitte versuche es erneut.';
+			return;
+		}
 		clearAccessToken();
 		await goto(resolve('/login'), { replaceState: true });
 	}
@@ -151,6 +161,8 @@
 				</div>
 			</form>
 		</Area>
+
+		<LinkedAccounts />
 
 		{#if user.isAdmin}
 			<AdminUserManagement />

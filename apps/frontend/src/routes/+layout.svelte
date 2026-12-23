@@ -27,8 +27,11 @@
 		page.url.pathname.startsWith('/account') || page.url.pathname.startsWith('/settings')
 	);
 
+	// Stays the same when the access token is renewed.
+	const isLoggedIn = $derived(Boolean($accessToken));
+
 	$effect(() => {
-		if (!$accessToken) {
+		if (!isLoggedIn) {
 			clearCurrentUser();
 			tagsState.reset();
 			savedDocument.set(null);
@@ -39,16 +42,16 @@
 	});
 
 	$effect(() => {
-		if (!authInitializationPending && !$accessToken && !isLoginRoute) {
+		if (!authInitializationPending && !isLoggedIn && !isLoginRoute) {
 			void goto(resolve('/login'), { replaceState: true });
 		}
-		if ($accessToken && isLoginRoute) {
+		if (isLoggedIn && isLoginRoute) {
 			void goto(resolve('/'), { replaceState: true });
 		}
 	});
 
 	$effect(() => {
-		if (!$accessToken || isLoginRoute) return;
+		if (!isLoggedIn || isLoginRoute) return;
 		events.connect();
 		return () => events.disconnect();
 	});
@@ -68,24 +71,26 @@
 		updateRecentDocument(doc);
 	}
 
-	onMount(() => {
-		if (!getAccessToken()) {
-			void api
+	async function initializeAuth() {
+		// After a login at another provider there is a session, but no token yet.
+		if (!getAccessToken() && (await api.refreshSession()) !== 'renewed') {
+			await api
 				.developmentLogin()
 				.then(({ accessToken }) => setAccessToken(accessToken))
-				.catch(() => undefined)
-				.finally(() => (authInitializationPending = false));
-		} else {
-			authInitializationPending = false;
+				.catch(() => undefined);
 		}
+		authInitializationPending = false;
+	}
 
-		const splash = document.getElementById('arcivo-splash');
-		if (splash) {
+	onMount(() => {
+		void initializeAuth().finally(() => {
+			const splash = document.getElementById('arcivo-splash');
+			if (!splash) return;
 			requestAnimationFrame(() => {
 				splash.classList.add('opacity-0', 'pointer-events-none');
 				window.setTimeout(() => splash.remove(), 250);
 			});
-		}
+		});
 	});
 </script>
 
@@ -96,7 +101,7 @@
 
 {#if isLoginRoute}
 	{@render children()}
-{:else}
+{:else if !authInitializationPending}
 	<div class="flex h-screen overflow-hidden">
 		<SideNav />
 

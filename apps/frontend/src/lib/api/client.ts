@@ -1,12 +1,17 @@
 import { PUBLIC_API_BASE_URL } from '$env/static/public';
-import { clearAccessToken, getAccessToken } from '$lib/auth';
+import { clearAccessToken, getAccessToken, isAccessTokenExpiring, setAccessToken } from '$lib/auth';
 import {
 	accessTokenResponseSchema,
 	apiErrorResponseSchema,
+	authorizationUrlResponseSchema,
 	documentResponseSchema,
 	documentSearchResultsResponseSchema,
 	documentsResponseSchema,
 	documentUploadResponseSchema,
+	identitiesResponseSchema,
+	loginOptionsResponseSchema,
+	settingsResponseSchema,
+	testProviderResponseSchema,
 	tagResponseSchema,
 	tagsResponseSchema,
 	trashedDocumentsResponseSchema,
@@ -15,11 +20,17 @@ import {
 } from '@arcivo/api-contracts';
 import type {
 	AccessTokenResponse,
+	AuthorizationUrl,
 	CreateTagInput,
 	CreateUserInput,
 	Document,
 	DocumentDetails,
+	LinkedIdentity,
+	LoginOptions,
+	ProviderTestResult,
 	SearchResult,
+	ServerSettings,
+	SettingChanges,
 	ResetUserPasswordInput,
 	Tag,
 	TrashedDocument,
@@ -49,9 +60,17 @@ const API_PATHS = {
 	tags: '/v1/tags',
 	login: '/v1/auth/login',
 	developmentLogin: '/v1/auth/development-login',
+	refresh: '/v1/auth/refresh',
+	logout: '/v1/auth/logout',
+	authProviders: '/v1/auth/providers',
+	identities: '/v1/auth/identities',
+	settings: '/v1/settings',
 	users: '/v1/users',
 	events: '/v1/events'
 } as const;
+
+/** `unavailable`: the server did not answer, so the session may still exist. */
+export type SessionState = 'renewed' | 'ended' | 'unavailable';
 
 export class ApiError extends Error {
 	readonly status: number;
@@ -69,6 +88,7 @@ export class ArcivoApi {
 	private readonly baseUrl: string;
 	private readonly fetcher: FetchLike;
 	private readonly accessToken: () => string | null;
+	private refreshing: Promise<SessionState> | null = null;
 
 	constructor({
 		baseUrl = PUBLIC_API_BASE_URL || '/api',
@@ -90,6 +110,76 @@ export class ArcivoApi {
 
 	developmentLogin(): Promise<AccessTokenResponse> {
 		return this.request(accessTokenResponseSchema, API_PATHS.developmentLogin, { method: 'POST' });
+	}
+
+	/**
+	 * Gets a new access token with the session cookie. Requests that need one at
+	 * the same time share the result.
+	 */
+	refreshSession(): Promise<SessionState> {
+		this.refreshing ??= this.requestNewToken().finally(() => (this.refreshing = null));
+		return this.refreshing;
+	}
+
+	/** Renews the access token if it is about to expire. */
+	async keepSessionAlive(): Promise<void> {
+		if (this.accessToken() && isAccessTokenExpiring()) await this.refreshSession();
+	}
+
+	logout(): Promise<void> {
+		return this.requestNoContent(API_PATHS.logout, { method: 'POST' });
+	}
+
+	getLoginOptions(): Promise<LoginOptions> {
+		return this.request(loginOptionsResponseSchema, API_PATHS.authProviders);
+	}
+
+	/** Open it in the browser. It leads to the login page of the provider. */
+	providerLoginUrl(provider: string): string {
+		return this.url(`${API_PATHS.authProviders}/${encodeURIComponent(provider)}/login`);
+	}
+
+	/** Returns the address where the user confirms the link. */
+	linkProvider(provider: string): Promise<AuthorizationUrl> {
+		return this.request(
+			authorizationUrlResponseSchema,
+			`${API_PATHS.authProviders}/${encodeURIComponent(provider)}/link`,
+			{ method: 'POST' }
+		);
+	}
+
+	testProvider(provider: string, changes: SettingChanges): Promise<ProviderTestResult> {
+		return this.request(
+			testProviderResponseSchema,
+			`${API_PATHS.authProviders}/${encodeURIComponent(provider)}/test`,
+			{
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ changes })
+			}
+		);
+	}
+
+	getIdentities(): Promise<LinkedIdentity[]> {
+		return this.request(identitiesResponseSchema, API_PATHS.identities);
+	}
+
+	deleteIdentity(id: string): Promise<void> {
+		return this.requestNoContent(`${API_PATHS.identities}/${encodeURIComponent(id)}`, {
+			method: 'DELETE'
+		});
+	}
+
+	getSettings(): Promise<ServerSettings> {
+		return this.request(settingsResponseSchema, API_PATHS.settings);
+	}
+
+	updateSettings(changes: SettingChanges): Promise<ServerSettings> {
+		return this.request(settingsResponseSchema, API_PATHS.settings, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ changes })
+		});
 	}
 
 	getCurrentUser(): Promise<User> {
@@ -262,55 +352,72 @@ export class ArcivoApi {
 		path: string,
 		init: RequestInit = {}
 	): Promise<T> {
-		const headers = new Headers(init.headers);
-		headers.set('Accept', 'application/json');
-		this.applyAuthorization(headers);
-
-		const response = await this.fetcher(this.url(path), { ...init, headers });
-
-		if (!response.ok) {
-			if (response.status === 401) clearAccessToken();
-			throw await this.toApiError(response);
-		}
-
+		const response = await this.send(path, init);
 		return schema.parse(await response.json());
 	}
 
 	private async requestNoContent(path: string, init: RequestInit = {}): Promise<void> {
-		const headers = new Headers(init.headers);
-		headers.set('Accept', 'application/json');
-		this.applyAuthorization(headers);
-		const response = await this.fetcher(this.url(path), { ...init, headers });
-		if (!response.ok) {
-			if (response.status === 401) clearAccessToken();
-			throw await this.toApiError(response);
-		}
+		const response = await this.send(path, init);
 		if (response.status !== 204) {
 			throw new ApiError(response.status, 'Expected an empty response');
 		}
 	}
 
 	private async requestBlob(path: string, init: RequestInit = {}): Promise<Blob> {
-		const headers = new Headers(init.headers);
-		headers.set('Accept', '*/*');
-		this.applyAuthorization(headers);
-
-		const response = await this.fetcher(this.url(path), { ...init, headers });
-		if (!response.ok) {
-			if (response.status === 401) clearAccessToken();
-			throw await this.toApiError(response);
-		}
+		const response = await this.send(path, init, '*/*');
 		return await response.blob();
 	}
 
-	private uploadWithProgress(
+	/** Sends a request and renews the session if needed. Throws if it fails. */
+	private async send(
+		path: string,
+		init: RequestInit,
+		accept = 'application/json'
+	): Promise<Response> {
+		const attempt = () => {
+			const headers = new Headers(init.headers);
+			headers.set('Accept', accept);
+			this.applyAuthorization(headers);
+			return this.fetcher(this.url(path), { ...init, headers });
+		};
+
+		await this.keepSessionAlive();
+		let response = await attempt();
+		if (response.status === 401 && this.accessToken()) {
+			if ((await this.refreshSession()) === 'renewed') response = await attempt();
+		}
+
+		if (!response.ok) throw await this.toApiError(response);
+		return response;
+	}
+
+	private async requestNewToken(): Promise<SessionState> {
+		try {
+			const response = await this.fetcher(this.url(API_PATHS.refresh), {
+				method: 'POST',
+				headers: { Accept: 'application/json' }
+			});
+			if (response.status === 401) {
+				clearAccessToken();
+				return 'ended';
+			}
+			if (!response.ok) return 'unavailable';
+			setAccessToken(accessTokenResponseSchema.parse(await response.json()).accessToken);
+			return 'renewed';
+		} catch {
+			return 'unavailable';
+		}
+	}
+
+	private async uploadWithProgress(
 		file: File,
 		body: FormData,
 		options: UploadDocumentOptions
 	): Promise<UploadResult> {
 		if (typeof XMLHttpRequest === 'undefined') {
-			return Promise.reject(new Error('Upload progress is only available in the browser'));
+			throw new Error('Upload progress is only available in the browser');
 		}
+		await this.keepSessionAlive();
 
 		return new Promise<UploadResult>((resolve, reject) => {
 			const request = new XMLHttpRequest();
@@ -336,7 +443,8 @@ export class ArcivoApi {
 					return;
 				}
 
-				if (request.status === 401) clearAccessToken();
+				// Ends the login only if the session is really over.
+				if (request.status === 401) void this.refreshSession();
 				reject(this.apiErrorFromPayload(request.status, request.statusText, payload));
 			});
 			request.addEventListener('error', () => reject(new Error('Network request failed')));

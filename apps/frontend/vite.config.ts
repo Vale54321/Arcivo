@@ -5,6 +5,11 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
 	plugins: [tailwindcss(), sveltekit(), svelteTesting()],
+	server: {
+		// Page and API need the same address, like in production. Otherwise the
+		// browser does not keep the session cookie.
+		proxy: { '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:3000' }
+	},
 	test: {
 		environment: 'jsdom',
 		deps: {
