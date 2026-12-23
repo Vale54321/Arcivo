@@ -1,0 +1,205 @@
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { ADMIN, createUser, logIn, request, startServer } from './server.mjs';
+
+// Valid bodies, so that a request can only fail because of the owner. A new
+// route with a body needs an entry here.
+const BODIES = { 'PATCH /v1/document/{id}': { name: 'taken-over.txt' } };
+
+let server;
+let ada;
+let bob;
+let admin;
+
+before(async () => {
+  server = await startServer();
+  admin = { token: await logIn(server, ADMIN) };
+  ada = await createUser(server, admin.token, 'Ada');
+  bob = await createUser(server, admin.token, 'Bob');
+});
+after(() => server?.stop());
+
+async function upload(user, name, content, headers = {}) {
+  const body = new FormData();
+  body.append('documentData', new Blob([content]), name);
+  const response = await request(server, 'POST', '/v1/document', {
+    token: user.token,
+    headers: { 'x-arcivo-filename': encodeURIComponent(name), ...headers },
+    body,
+  });
+  assert.ok(response.ok, `upload failed with ${response.status}`);
+  return await response.json();
+}
+
+async function store(bucket, id, extension, content) {
+  const path = join(
+    server.storageRoot,
+    bucket,
+    id.slice(0, 2),
+    id.slice(2, 4),
+    `${id}${extension}`,
+  );
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, content);
+}
+
+/** A document with everything that the background jobs would add to it. */
+async function createProcessedDocument(user) {
+  const word = `secret${randomUUID().replaceAll('-', '')}`;
+  const content = `Vertrag ${word}`;
+  const { id } = await upload(user, 'vertrag.txt', content);
+  await store('archive', id, '.pdf', `archive ${word}`);
+  await store('thumbs', id, '.webp', `thumbnail ${word}`);
+  await server.db.query(
+    'UPDATE documents SET has_thumbnail = true, text_content = $2 WHERE id = $1',
+    [id, content],
+  );
+  return { id, word, content };
+}
+
+async function getDocument(user, id) {
+  const response = await request(server, 'GET', `/v1/document/${id}`, { token: user.token });
+  assert.equal(response.status, 200);
+  return await response.json();
+}
+
+async function listIds(user) {
+  const response = await request(server, 'GET', '/v1/document', { token: user.token });
+  assert.equal(response.status, 200);
+  return (await response.json()).map(({ id }) => id);
+}
+
+async function search(user, word) {
+  return await request(server, 'GET', `/v1/document/search?q=${word}`, { token: user.token });
+}
+
+/** All routes for documents, read from the API description. */
+async function documentRoutes() {
+  const { paths } = await (await request(server, 'GET', '/docs-json')).json();
+  return Object.entries(paths).flatMap(([path, methods]) => {
+    const route = path.replace(/^\/api/, '');
+    if (!route.startsWith('/v1/document')) return [];
+    return Object.keys(methods).map((method) => ({ method: method.toUpperCase(), route }));
+  });
+}
+
+async function assertUntouched(owner, document, expected) {
+  assert.deepEqual(await getDocument(owner, document.id), expected);
+  for (const [part, content] of [
+    ['file', document.content],
+    ['archive', `archive ${document.word}`],
+    ['thumbnail', `thumbnail ${document.word}`],
+  ]) {
+    const response = await request(server, 'GET', `/v1/document/${document.id}/${part}`, {
+      token: owner.token,
+    });
+    assert.equal(response.status, 200, part);
+    assert.equal(await response.text(), content, part);
+  }
+}
+
+describe('documents of another user', () => {
+  // Reads the routes from the API description, so new ones are tested as well.
+  for (const [role, getUser] of [
+    ['a user', () => bob],
+    ['an administrator', () => admin],
+  ]) {
+    test(`${role} cannot open, change or delete them`, async (t) => {
+      const document = await createProcessedDocument(ada);
+      const expected = await getDocument(ada, document.id);
+      const routes = (await documentRoutes()).filter(({ route }) => route.includes('{id}'));
+      assert.ok(routes.length >= 6, 'the API description lists the document routes');
+
+      for (const { method, route } of routes) {
+        await t.test(`${method} ${route}`, async () => {
+          const response = await request(server, method, route.replace('{id}', document.id), {
+            token: getUser().token,
+            json: BODIES[`${method} ${route}`],
+          });
+          // Not 403, which would confirm that the document exists.
+          assert.equal(response.status, 404);
+          assert.ok(!(await response.text()).includes(document.word));
+        });
+      }
+
+      await assertUntouched(ada, document, expected);
+    });
+  }
+
+  test('do not appear in the list or the search', async () => {
+    const document = await createProcessedDocument(ada);
+
+    assert.ok((await listIds(ada)).includes(document.id));
+    assert.ok(!(await listIds(bob)).includes(document.id));
+
+    const found = await search(ada, document.word);
+    assert.equal(found.status, 200);
+    assert.deepEqual(
+      (await found.json()).map(({ id }) => id),
+      [document.id],
+    );
+    assert.equal((await search(bob, document.word)).status, 404);
+  });
+
+  test('are not revealed by uploading the same file', async () => {
+    const document = await createProcessedDocument(ada);
+    const expected = await getDocument(ada, document.id);
+    const checksum = createHash('sha1').update(document.content).digest('hex');
+    const headers = { 'x-arcivo-checksum': checksum };
+
+    const copy = await upload(bob, 'kopie.txt', document.content, headers);
+    assert.equal(copy.status, 'created');
+    assert.notEqual(copy.id, document.id);
+    assert.deepEqual(await upload(bob, 'kopie.txt', document.content, headers), {
+      status: 'duplicate',
+      id: copy.id,
+    });
+
+    // Deleting the copy must not remove the files of the original.
+    const deleted = await request(server, 'DELETE', `/v1/document/${copy.id}`, {
+      token: bob.token,
+    });
+    assert.equal(deleted.status, 204);
+    await assertUntouched(ada, document, expected);
+  });
+});
+
+test('no document route works without a login', async (t) => {
+  const document = await createProcessedDocument(ada);
+  const expected = await getDocument(ada, document.id);
+
+  for (const { method, route } of await documentRoutes()) {
+    await t.test(`${method} ${route}`, async () => {
+      const path = route.replace('{id}', document.id);
+      assert.equal((await request(server, method, path)).status, 401);
+      assert.equal((await request(server, method, path, { token: 'invalid' })).status, 401);
+    });
+  }
+
+  await assertUntouched(ada, document, expected);
+});
+
+test('owners can change and delete their own documents', async () => {
+  const { id } = await createProcessedDocument(ada);
+
+  const renamed = await request(server, 'PATCH', `/v1/document/${id}`, {
+    token: ada.token,
+    json: { name: 'mietvertrag.txt' },
+  });
+  assert.equal(renamed.status, 200);
+  assert.equal((await getDocument(ada, id)).name, 'mietvertrag.txt');
+
+  // The owner is not a field that can be changed.
+  const moved = await request(server, 'PATCH', `/v1/document/${id}`, {
+    token: ada.token,
+    json: { ownerId: bob.id },
+  });
+  assert.equal(moved.status, 400);
+
+  const deleted = await request(server, 'DELETE', `/v1/document/${id}`, { token: ada.token });
+  assert.equal(deleted.status, 204);
+  assert.ok(!(await listIds(ada)).includes(id));
+});

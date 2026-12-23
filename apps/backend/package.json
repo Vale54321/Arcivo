@@ -18,7 +18,7 @@
     "lint:fix": "oxlint --fix",
     "check": "tsc --noEmit --project tsconfig.json",
     "test": "jest",
-    "test:database": "node --test test/kysely-contract.mjs",
+    "test:database": "node --test test/kysely-contract.mjs && bash test/integration/run.sh",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",

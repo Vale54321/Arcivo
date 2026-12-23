@@ -121,6 +121,20 @@ Stop the supporting containers with:
 docker compose down
 ```
 
+## Integration tests
+
+The tests in `apps/backend/test/integration` start the built backend with real
+PostgreSQL and Valkey and send requests to its API. Above all they check that
+nobody can open, change or delete documents of another user. Docker is needed:
+
+```sh
+npx nx run backend:test:database
+```
+
+The document routes are read from the API description, so new routes are tested
+without extra work. Only a new route that needs a request body needs an entry in
+`BODIES` in `documents.test.mjs`.
+
 ## End-to-end tests
 
 The tests in `apps/e2e` use Arcivo like a person would: in Chromium, Firefox and
@@ -186,6 +200,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
+    networks:
+      - default
+      - converter
 
   redis:
     container_name: arcivo_redis
@@ -213,4 +230,35 @@ services:
 
   gotenberg:
     image: gotenberg/gotenberg:8
+    restart: unless-stopped
+    environment:
+      API_TIMEOUT: 300s
+      CHROMIUM_DENY_PRIVATE_IPS: 'true'
+      LIBREOFFICE_DENY_PRIVATE_IPS: 'true'
+      API_DISABLE_DOWNLOAD_FROM: 'true'
+      WEBHOOK_DISABLE: 'true'
+    networks:
+      - converter
+
+networks:
+  # Only connects the backend and Gotenberg, without internet access.
+  converter:
+    internal: true
 ```
+
+### Gotenberg security
+
+Uploaded HTML and Markdown files are rendered by the Chromium browser inside
+Gotenberg. By default it loads everything a document references, so an uploaded
+file could request internal services or cloud metadata. Keep these protections
+in every deployment:
+
+- `CHROMIUM_DENY_PRIVATE_IPS` and `LIBREOFFICE_DENY_PRIVATE_IPS` block requests
+  to private, loopback, and link-local addresses. Gotenberg ignores unknown
+  settings, so run `docker compose pull gotenberg` to make sure an old cached
+  image is not used.
+- `API_DISABLE_DOWNLOAD_FROM` and `WEBHOOK_DISABLE` turn off Gotenberg features
+  that make outbound requests and that Arcivo does not use.
+- The internal `converter` network keeps Gotenberg away from the database,
+  Valkey, and the internet. Images that a document loads from the internet are
+  therefore missing in the PDF; embedded images still work.
