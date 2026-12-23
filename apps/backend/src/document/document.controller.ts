@@ -45,6 +45,7 @@ import {
   type DocumentUploadRequest as DocumentUploadMetadataRequest,
   type DocumentUploadResponse,
   type IdParams,
+  type TrashedDocumentResponse,
   type UpdateDocumentRequest,
 } from '@arcivo/api-contracts';
 import { ZodValidationPipe } from 'common/pipes/zod-validation.pipe';
@@ -53,6 +54,7 @@ import {
   type DocumentUploadRequest,
 } from './interceptors/document-upload.interceptor';
 import { DocumentService } from './document.service';
+import { TrashService } from './trash.service';
 import { contentDisposition } from './utils/filename';
 
 @Controller('document')
@@ -60,7 +62,10 @@ import { contentDisposition } from './utils/filename';
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 export class DocumentController {
-  constructor(private service: DocumentService) {}
+  constructor(
+    private service: DocumentService,
+    private trashService: TrashService,
+  ) {}
 
   @Post()
   @ApiOperation({ summary: 'Upload a document' })
@@ -139,6 +144,39 @@ export class DocumentController {
     return await this.service.searchDocuments(user.id, query.q);
   }
 
+  @Get('trash')
+  @ApiOperation({ summary: 'List documents in the trash' })
+  @ApiResponse({ status: 200, description: 'Trashed documents returned' })
+  async getTrash(@CurrentUser() user: AuthenticatedUser): Promise<TrashedDocumentResponse[]> {
+    return await this.trashService.getTrashedDocuments(user.id);
+  }
+
+  @Post('trash/:id/restore')
+  @ApiOperation({ summary: 'Restore a document from the trash' })
+  @ApiParam({ name: 'id', description: 'Document UUID' })
+  @ApiResponse({ status: 204, description: 'Document restored' })
+  @ApiResponse({ status: 404, description: 'Document not found in trash' })
+  @HttpCode(204)
+  async restoreDocument(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param(new ZodValidationPipe(idParamsSchema)) params: IdParams,
+  ): Promise<void> {
+    await this.trashService.restore(user.id, params.id);
+  }
+
+  @Delete('trash/:id')
+  @ApiOperation({ summary: 'Permanently delete a document from the trash' })
+  @ApiParam({ name: 'id', description: 'Document UUID' })
+  @ApiResponse({ status: 204, description: 'Document permanently deleted' })
+  @ApiResponse({ status: 404, description: 'Document not found in trash' })
+  @HttpCode(204)
+  async deletePermanently(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param(new ZodValidationPipe(idParamsSchema)) params: IdParams,
+  ): Promise<void> {
+    await this.trashService.deletePermanently(user.id, params.id);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get a document by ID' })
   @ApiParam({ name: 'id', description: 'Document UUID' })
@@ -197,15 +235,15 @@ export class DocumentController {
   }
 
   @Delete(':id')
-  @ApiOperation({ summary: 'Delete a document' })
+  @ApiOperation({ summary: 'Move a document to the trash' })
   @ApiParam({ name: 'id', description: 'Document UUID' })
-  @ApiResponse({ status: 204, description: 'Document deleted' })
+  @ApiResponse({ status: 204, description: 'Document moved to the trash' })
   @HttpCode(204)
   async deleteDocument(
     @CurrentUser() user: AuthenticatedUser,
     @Param(new ZodValidationPipe(idParamsSchema)) params: IdParams,
   ): Promise<void> {
-    return await this.service.deleteDocument(user.id, params.id);
+    await this.trashService.moveToTrash(user.id, params.id);
   }
 
   @Patch(':id')

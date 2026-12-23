@@ -18,6 +18,9 @@ export interface DocumentTable {
   hasThumbnail: Generated<boolean>;
 
   textContent: string | null;
+
+  /** Set while the document is in the trash. */
+  deletedAt: Generated<Date | null>;
 }
 
 export type DocumentEntity = Selectable<DocumentTable>;

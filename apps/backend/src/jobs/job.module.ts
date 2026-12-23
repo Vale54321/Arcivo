@@ -22,6 +22,7 @@ import { JobService } from './job.service';
       { name: QUEUES.GOTENBERG_CONVERSION },
       { name: QUEUES.THUMBNAIL_PROCESSING },
       { name: QUEUES.TEXT_EXTRACTION },
+      { name: QUEUES.TRASH_CLEANUP },
     ),
   ],
   providers: [JobService],

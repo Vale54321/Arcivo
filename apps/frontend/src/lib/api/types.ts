@@ -9,6 +9,7 @@ import type {
 	DocumentUploadStatus,
 	ResetUserPasswordRequest,
 	SerializedBuffer,
+	TrashedDocumentResponse,
 	UpdateUserRequest,
 	UserResponse
 } from '@arcivo/api-contracts';
@@ -16,6 +17,7 @@ import type {
 // Compatibility names for UI code; serialized shapes come from the contract package.
 export type Document = DocumentSummaryResponse;
 export type DocumentDetails = DocumentResponse;
+export type TrashedDocument = TrashedDocumentResponse;
 export type SearchResult = DocumentSearchResultResponse;
 export type UploadResult = DocumentUploadResponse;
 export type UploadStatus = DocumentUploadStatus;

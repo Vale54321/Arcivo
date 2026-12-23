@@ -252,6 +252,14 @@
 					...uploadResults,
 					{ msg: `"${file.name}" existiert bereits.`, type: 'info' }
 				];
+			} else if (result.status === 'restored') {
+				uploadResults = [
+					...uploadResults,
+					{
+						msg: `"${file.name}" wurde aus dem Papierkorb wiederhergestellt.`,
+						type: 'success'
+					}
+				];
 			} else {
 				thumbnailStates = { ...thumbnailStates, [result.id]: 'pending' };
 				uploadResults = [
@@ -304,9 +312,9 @@
 
 <ConfirmDialog
 	bind:open={confirmOpen}
-	title="Dokument löschen"
-	message={confirmDoc ? `„${confirmDoc.name}" wird unwiderruflich gelöscht.` : ''}
-	confirmLabel="Löschen"
+	title="In den Papierkorb verschieben"
+	message={confirmDoc ? `„${confirmDoc.name}" wird in den Papierkorb verschoben.` : ''}
+	confirmLabel="Verschieben"
 	loading={deleteLoading}
 	onConfirm={confirmDelete}
 	onCancel={() => {
