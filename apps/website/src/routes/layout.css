@@ -1,0 +1,78 @@
+@import 'tailwindcss';
+@source '../../../../libs/ui-components/src';
+@variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html {
+    color-scheme: light;
+    @apply scroll-smooth bg-white;
+  }
+
+  html.dark {
+    color-scheme: dark;
+    @apply bg-neutral-950;
+  }
+
+  body {
+    @apply min-w-80 bg-white font-sans text-neutral-900 antialiased dark:bg-neutral-950 dark:text-neutral-100;
+  }
+
+  a {
+    @apply outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 dark:focus-visible:ring-red-400 dark:focus-visible:ring-offset-neutral-950;
+  }
+}
+
+@layer components {
+  .footer-link {
+    @apply transition-colors hover:text-neutral-900 dark:hover:text-white;
+  }
+
+  .hero-grid {
+    background-image:
+      linear-gradient(to right, rgb(229 229 229 / 0.4) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(229 229 229 / 0.4) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  .dark .hero-grid {
+    background-image:
+      linear-gradient(to right, rgb(64 64 64 / 0.32) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(64 64 64 / 0.32) 1px, transparent 1px);
+  }
+
+  .section-kicker {
+    @apply text-xs font-semibold tracking-[0.08em] text-red-600 uppercase dark:text-red-400;
+  }
+
+  .area-icon {
+    @apply mb-3 flex size-9 items-center justify-center rounded-lg bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300;
+  }
+
+  .area-copy {
+    @apply text-sm leading-6 text-neutral-500 dark:text-neutral-400;
+  }
+
+  .page-header {
+    @apply mx-auto max-w-6xl px-5 pt-14 pb-8 sm:px-8 sm:pt-16;
+  }
+
+  .feature-row {
+    @apply flex gap-3 py-5 sm:px-5;
+  }
+
+  .feature-row-icon {
+    @apply flex size-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300;
+  }
+
+  .feature-row h2 {
+    @apply text-sm font-semibold text-neutral-900 dark:text-neutral-100;
+  }
+
+  .feature-row p {
+    @apply mt-1 text-sm leading-5 text-neutral-500 dark:text-neutral-400;
+  }
+
+  .issue-icon {
+    @apply flex size-8 items-center justify-center rounded-lg bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400;
+  }
+}
