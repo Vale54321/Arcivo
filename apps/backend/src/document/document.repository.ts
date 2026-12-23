@@ -160,6 +160,16 @@ export class DocumentRepository {
       .executeTakeFirst();
   }
 
+  async findTrashedIdsForOwner(ownerId: string): Promise<string[]> {
+    const documents = await this.db
+      .selectFrom('documents')
+      .select('id')
+      .where('ownerId', '=', ownerId)
+      .where('deletedAt', 'is not', null)
+      .execute();
+    return documents.map(({ id }) => id);
+  }
+
   async findIdsTrashedBefore(cutoff: Date): Promise<string[]> {
     const documents = await this.db
       .selectFrom('documents')

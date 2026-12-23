@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LoggingService } from 'logging/logging.service';
 import { StorageBucket } from 'storage/storage.interface';
@@ -17,6 +17,7 @@ describe(TrashService.name, () => {
     trashForOwner: jest.fn(),
     restoreForOwner: jest.fn(),
     deleteTrashedForOwner: jest.fn(),
+    findTrashedIdsForOwner: jest.fn(),
     findIdsTrashedBefore: jest.fn(),
     deleteTrashedBefore: jest.fn(),
   };
@@ -27,7 +28,7 @@ describe(TrashService.name, () => {
       repository as unknown as DocumentRepository,
       { deleteFromBucket } as unknown as StorageService,
       { getOrThrow: () => retentionDays } as unknown as ConfigService,
-      { setContext: jest.fn(), log: jest.fn() } as unknown as LoggingService,
+      { setContext: jest.fn(), log: jest.fn(), error: jest.fn() } as unknown as LoggingService,
     );
   }
 
@@ -64,6 +65,42 @@ describe(TrashService.name, () => {
       [id, '.webp', StorageBucket.THUMBS],
       [id, '.pdf', StorageBucket.ARCHIVE],
     ]);
+  });
+
+  it('empties the trash but keeps documents restored in the meantime', async () => {
+    const restoredId = '33333333-3333-4333-8333-333333333333';
+    repository.findTrashedIdsForOwner.mockResolvedValue([restoredId, id]);
+    repository.deleteTrashedForOwner
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ id, extension: '.docx' });
+
+    await createService().emptyTrash(ownerId);
+
+    expect(repository.findTrashedIdsForOwner).toHaveBeenCalledWith(ownerId);
+    expect(repository.deleteTrashedForOwner.mock.calls).toEqual([
+      [restoredId, ownerId],
+      [id, ownerId],
+    ]);
+    expect(deleteFromBucket.mock.calls).toEqual([
+      [id, '.docx', StorageBucket.UPLOAD],
+      [id, '.webp', StorageBucket.THUMBS],
+      [id, '.pdf', StorageBucket.ARCHIVE],
+    ]);
+  });
+
+  it('reports documents that could not be deleted but still deletes the others', async () => {
+    const failingId = '33333333-3333-4333-8333-333333333333';
+    repository.findTrashedIdsForOwner.mockResolvedValue([failingId, id]);
+    repository.deleteTrashedForOwner
+      .mockRejectedValueOnce(new Error('connection lost'))
+      .mockResolvedValueOnce({ id, extension: '.pdf' });
+
+    await expect(createService().emptyTrash(ownerId)).rejects.toBeInstanceOf(
+      InternalServerErrorException,
+    );
+
+    expect(deleteFromBucket).toHaveBeenCalledTimes(3);
+    expect(deleteFromBucket).toHaveBeenCalledWith(id, '.pdf', StorageBucket.UPLOAD);
   });
 
   it('purges expired documents but keeps those restored in the meantime', async () => {

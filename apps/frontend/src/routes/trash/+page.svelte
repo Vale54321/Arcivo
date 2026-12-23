@@ -15,6 +15,9 @@
 	let restoringIds = $state<string[]>([]);
 	let confirmDoc = $state<TrashedDocument | null>(null);
 	let deleteLoading = $state(false);
+	let emptyDialogOpen = $state(false);
+	let emptyDialogLoading = $state(false);
+	let emptyLoading = $state(false);
 
 	onMount(() => {
 		// Without a token the layout redirects to the login page.
@@ -62,6 +65,35 @@
 		}
 	}
 
+	async function openEmptyDialog() {
+		actionError = '';
+		emptyDialogLoading = true;
+		try {
+			// The list may be outdated, and the dialog has to state the right number.
+			docs = await api.getTrashedDocuments();
+			emptyDialogOpen = docs.length > 0;
+		} catch {
+			actionError = 'Der Papierkorb konnte nicht geladen werden.';
+		} finally {
+			emptyDialogLoading = false;
+		}
+	}
+
+	async function confirmEmpty() {
+		actionError = '';
+		emptyLoading = true;
+		try {
+			await api.emptyTrash();
+		} catch {
+			actionError = 'Der Papierkorb konnte nicht vollständig geleert werden.';
+		} finally {
+			emptyLoading = false;
+			emptyDialogOpen = false;
+		}
+		// Shows what is still in the trash, also after an error.
+		await loadTrash();
+	}
+
 	function formatDate(value: string): string {
 		return new Date(value).toLocaleDateString('de-DE');
 	}
@@ -81,11 +113,37 @@
 	onCancel={() => (confirmDoc = null)}
 />
 
-<Header
-	level={1}
-	title="Papierkorb"
-	description="Gelöschte Dokumente kannst du hier wiederherstellen oder endgültig löschen."
+<ConfirmDialog
+	open={emptyDialogOpen}
+	title="Papierkorb leeren"
+	message={`${docs.length === 1 ? '1 Dokument wird' : `${docs.length} Dokumente werden`} unwiderruflich gelöscht.`}
+	confirmLabel="Papierkorb leeren"
+	loading={emptyLoading}
+	onConfirm={confirmEmpty}
+	onCancel={() => (emptyDialogOpen = false)}
 />
+
+<div class="mb-7 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+	<Header
+		level={1}
+		title="Papierkorb"
+		description="Gelöschte Dokumente kannst du hier wiederherstellen oder endgültig löschen."
+		class="!mb-0"
+	/>
+	{#if !loading && !loadFailed && docs.length > 0}
+		<Button
+			variant="outline"
+			loading={emptyDialogLoading}
+			disabled={restoringIds.length > 0}
+			onclick={() => void openEmptyDialog()}
+		>
+			{#snippet leading()}
+				<Trash2 size={15} />
+			{/snippet}
+			Papierkorb leeren
+		</Button>
+	{/if}
+</div>
 
 {#if actionError}
 	<p
