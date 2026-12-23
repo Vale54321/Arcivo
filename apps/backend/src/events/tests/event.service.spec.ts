@@ -31,4 +31,24 @@ describe(EventService.name, () => {
     ownerSubscription.unsubscribe();
     otherUserSubscription.unsubscribe();
   });
+
+  it('sends a heartbeat every 25 seconds, so that proxies keep the connection', () => {
+    jest.useFakeTimers();
+    try {
+      const types: unknown[] = [];
+      const subscription = new EventService()
+        .stream('owner-id')
+        .subscribe((event) => types.push(event.type));
+
+      jest.advanceTimersByTime(24_999);
+      expect(types).toEqual([]);
+      jest.advanceTimersByTime(25_001);
+      expect(types).toEqual(['heartbeat', 'heartbeat']);
+
+      subscription.unsubscribe();
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

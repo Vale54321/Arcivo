@@ -1,0 +1,37 @@
+import { File, FileImage, FileSpreadsheet, FileText } from '@lucide/svelte';
+import { describe, expect, it } from 'vitest';
+import { formatSize, mimeIcon, mimeLabel, truncateFilename } from './document-formatters';
+
+describe('document formatters', () => {
+	it.each([
+		['image/png', FileImage, 'PNG'],
+		['application/pdf', FileText, 'PDF'],
+		['application/vnd.ms-excel', FileSpreadsheet, 'Excel'],
+		['application/vnd.oasis.opendocument.spreadsheet', FileSpreadsheet, 'ODS'],
+		['application/msword', File, 'Word'],
+		['text/markdown', File, 'MARKDOWN'],
+		['unknown', File, 'UNKNOWN']
+	])('describes %s', (mimeType, icon, label) => {
+		expect(mimeIcon(mimeType)).toBe(icon);
+		expect(mimeLabel(mimeType)).toBe(label);
+	});
+
+	it.each([
+		[0, '0 B'],
+		[1023, '1023 B'],
+		[1024, '1 KB'],
+		[1_048_576, '1.0 MB'],
+		[2_621_440, '2.5 MB']
+	])('formats %i bytes', (bytes, expected) => {
+		expect(formatSize(bytes)).toBe(expected);
+	});
+
+	it.each([
+		['invoice.pdf', 'invoice.pdf'],
+		['a-very-long-invoice-name.pdf', 'a-very-long-i....pdf'],
+		['a-very-long-name-without-extension', 'a-very-long-name-...']
+	])('shortens %s to at most 20 characters', (name, expected) => {
+		expect(truncateFilename(name)).toBe(expected);
+		expect(truncateFilename(name).length).toBeLessThanOrEqual(20);
+	});
+});

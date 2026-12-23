@@ -97,8 +97,22 @@
     "testEnvironment": "node",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
+      "/node_modules/mime/.+\\.js$": [
+        "ts-jest",
+        {
+          "diagnostics": false,
+          "tsconfig": {
+            "allowJs": true,
+            "module": "commonjs",
+            "target": "ES2023"
+          }
+        }
+      ],
       "^.+\\.(t|j)s$": "ts-jest"
-    }
+    },
+    "transformIgnorePatterns": [
+      "/node_modules/(?!mime/)"
+    ]
   },
   "engines": {
     "node": ">=24 <25"
