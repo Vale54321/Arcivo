@@ -2,9 +2,11 @@
 	import { onMount } from 'svelte';
 	import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist';
 	import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
-	import { api, type Document } from '$lib/api';
+	import { api, type Document, type DocumentDetails } from '$lib/api';
 	import { polyfillReadableStreamAsyncIterator } from '$lib/polyfills/readable-stream-async-iterator';
 	import { Spinner } from '@arcivo/ui-components';
+	import DocumentDetailsPanel from './DocumentDetailsPanel.svelte';
+	import { displayTitle } from './document-formatters';
 	import PdfPage from './pdf-viewer/PdfPage.svelte';
 	import PdfSearchPanel from './pdf-viewer/PdfSearchPanel.svelte';
 	import PdfViewerError from './pdf-viewer/PdfViewerError.svelte';
@@ -17,10 +19,12 @@
 	let {
 		doc,
 		searchQuery,
+		onDocumentSaved,
 		onClose
 	}: {
 		doc: Document;
 		searchQuery?: string;
+		onDocumentSaved: (doc: DocumentDetails) => void;
 		onClose: () => void;
 	} = $props();
 
@@ -35,6 +39,7 @@
 	let rotation = $state(0);
 	let fitMode = $state<'height' | 'width' | 'custom'>('height');
 	let searchOpen = $state(false);
+	let detailsOpen = $state(false);
 	let loadFailed = $state(false);
 	let errorMessage = $state('');
 
@@ -79,7 +84,7 @@
 
 			const initialSearch = searchQuery?.trim() ?? '';
 			if (initialSearch) {
-				searchOpen = true;
+				openSearch();
 				search.input = initialSearch;
 				await search.run(loadedDocument, initialSearch);
 			}
@@ -102,16 +107,32 @@
 		zoom = 100;
 	}
 
+	// The search and the details use the same place, so only one of them is open.
+	function openSearch(): void {
+		searchOpen = true;
+		detailsOpen = false;
+	}
+
+	function closeSearch(): void {
+		searchOpen = false;
+		search.clear();
+	}
+
 	function toggleSearch(): void {
-		searchOpen = !searchOpen;
-		if (!searchOpen) search.clear();
+		if (searchOpen) closeSearch();
+		else openSearch();
+	}
+
+	function toggleDetails(): void {
+		detailsOpen = !detailsOpen;
+		if (detailsOpen && searchOpen) closeSearch();
 	}
 
 	function onKeydown(event: KeyboardEvent): void {
 		const hasZoomModifier = event.ctrlKey || event.metaKey;
 		if (hasZoomModifier && event.key.toLocaleLowerCase() === 'f') {
 			event.preventDefault();
-			searchOpen = true;
+			openSearch();
 			requestAnimationFrame(() => document.getElementById('arcivo-pdf-search')?.focus());
 			return;
 		}
@@ -135,7 +156,7 @@
 		}
 
 		if (event.key === 'Escape') {
-			if (searchOpen) toggleSearch();
+			if (searchOpen) closeSearch();
 			else onClose();
 		}
 	}
@@ -176,12 +197,14 @@
 	<div
 		role="dialog"
 		aria-modal="true"
-		aria-label={`Dokument ${doc.name}`}
+		aria-label={`Dokument ${displayTitle(doc)}`}
 		class="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl border border-neutral-300 bg-white shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
 	>
 		<header class="shrink-0 border-b border-neutral-200 dark:border-neutral-800">
 			<PdfViewerHeader
-				documentName={doc.name}
+				documentName={displayTitle(doc)}
+				{detailsOpen}
+				onToggleDetails={toggleDetails}
 				onOpenInNewTab={openInNewTab}
 				onDownload={download}
 				{onClose}
@@ -237,6 +260,12 @@
 					onClose={toggleSearch}
 					onMove={(direction) => search.move(direction)}
 					onSelect={(index) => search.select(index)}
+				/>
+			{:else if detailsOpen}
+				<DocumentDetailsPanel
+					documentId={doc.id}
+					onSaved={onDocumentSaved}
+					onClose={toggleDetails}
 				/>
 			{/if}
 		</div>

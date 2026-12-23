@@ -1,10 +1,14 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { CamelCasePlugin, Kysely, ParseJSONResultsPlugin, PostgresDialect } from 'kysely';
-import { Pool } from 'pg';
+import { CamelCasePlugin, Kysely, PostgresDialect } from 'kysely';
+import { Pool, types } from 'pg';
 import { LoggingModule } from 'logging/logging.module';
 import { DatabaseMigrationService } from './database-migration.service';
 import { Database } from './database.types';
+
+// By default pg turns a calendar date into midnight in the time zone of the
+// server, which can be another day in UTC.
+types.setTypeParser(types.builtins.DATE, (value) => value);
 
 @Global()
 @Module({
@@ -26,7 +30,9 @@ import { Database } from './database.types';
 
         return new Kysely<Database>({
           dialect,
-          plugins: [new CamelCasePlugin(), new ParseJSONResultsPlugin()],
+          // pg already parses JSON columns. ParseJSONResultsPlugin would also turn
+          // plain text that looks like JSON, such as the title "[2026]", into data.
+          plugins: [new CamelCasePlugin()],
         });
       },
     },

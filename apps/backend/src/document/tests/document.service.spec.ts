@@ -1,10 +1,10 @@
-import { BadRequestException } from '@nestjs/common';
-import { DocumentEntity } from 'database/database.types';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { JobService } from 'jobs/job.service';
 import { LoggingService } from 'logging/logging.service';
 import { StorageService } from 'storage/storage.service';
-import { DocumentRepository } from '../document.repository';
+import { DocumentRepository, type DocumentWithTags } from '../document.repository';
 import { DocumentService } from '../document.service';
+import { TagService } from 'tag/tag.service';
 import { FileHashService } from '../services/file-hash.service';
 
 jest.mock('kysely', () => ({ Kysely: class Kysely {} }));
@@ -12,11 +12,14 @@ jest.mock('../utils/file-type', () => ({ getMimeType: jest.fn() }));
 
 describe(DocumentService.name, () => {
   let service: DocumentService;
-  let updateForOwner: jest.MockedFunction<DocumentRepository['updateForOwner']>;
+  let updateMetadataForOwner: jest.MockedFunction<DocumentRepository['updateMetadataForOwner']>;
+  let findByIdForOwner: jest.MockedFunction<DocumentRepository['findByIdForOwner']>;
+  let search: jest.MockedFunction<DocumentRepository['search']>;
+  let assertOwned: jest.MockedFunction<TagService['assertOwned']>;
   let findByChecksum: jest.MockedFunction<DocumentRepository['findByChecksum']>;
   let restoreForOwner: jest.MockedFunction<DocumentRepository['restoreForOwner']>;
 
-  const document: DocumentEntity = {
+  const document: DocumentWithTags = {
     id: '11111111-1111-4111-8111-111111111111',
     checksum: Buffer.from('checksum'),
     name: 'invoice.pdf',
@@ -29,14 +32,24 @@ describe(DocumentService.name, () => {
     hasThumbnail: false,
     textContent: null,
     deletedAt: null,
+    title: null,
+    documentDate: null,
+    notes: null,
+    customFields: [],
+    tags: [],
   };
 
   beforeEach(() => {
-    updateForOwner = jest.fn();
+    updateMetadataForOwner = jest.fn();
+    findByIdForOwner = jest.fn();
+    search = jest.fn();
+    assertOwned = jest.fn();
     findByChecksum = jest.fn();
     restoreForOwner = jest.fn();
     const repository = {
-      updateForOwner,
+      updateMetadataForOwner,
+      findByIdForOwner,
+      search,
       findByChecksum,
       restoreForOwner,
     } as unknown as DocumentRepository;
@@ -55,32 +68,62 @@ describe(DocumentService.name, () => {
       {} as StorageService,
       loggingService,
       {} as FileHashService,
+      { assertOwned } as unknown as TagService,
     );
   });
 
-  it('updates all supplied editable metadata', async () => {
-    updateForOwner.mockResolvedValue({
-      ...document,
-      name: 'renamed.pdf',
-      fileCreatedAt: new Date('2026-08-03T00:00:00.000Z'),
-    });
+  it('updates the metadata and returns the document', async () => {
+    const metadata = { title: 'Stromrechnung', documentDate: '2026-08-03', tagIds: [document.id] };
+    updateMetadataForOwner.mockResolvedValue(true);
+    findByIdForOwner.mockResolvedValue({ ...document, title: 'Stromrechnung' });
 
-    await service.updateDocument(document.ownerId, document.id, {
-      name: ' renamed.pdf ',
-      fileCreatedAt: '2026-08-03T00:00:00.000Z',
-    });
+    const updated = await service.updateDocument(document.ownerId, document.id, metadata);
 
-    expect(updateForOwner).toHaveBeenCalledWith(document.id, document.ownerId, {
-      name: 'renamed.pdf',
-      fileCreatedAt: new Date('2026-08-03T00:00:00.000Z'),
-    });
+    expect(updated).toMatchObject({ name: 'invoice.pdf', title: 'Stromrechnung' });
+    expect(assertOwned).toHaveBeenCalledWith(document.ownerId, [document.id]);
+    expect(updateMetadataForOwner).toHaveBeenCalledWith(document.id, document.ownerId, metadata);
   });
+
+  it('does not change anything when a tag is unknown', async () => {
+    assertOwned.mockRejectedValue(new BadRequestException());
+
+    await expect(
+      service.updateDocument(document.ownerId, document.id, { title: 'A', tagIds: [document.id] }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(updateMetadataForOwner).not.toHaveBeenCalled();
+  });
+
+  it('reports a document that cannot be updated', async () => {
+    updateMetadataForOwner.mockResolvedValue(false);
+
+    await expect(
+      service.updateDocument(document.ownerId, document.id, { title: 'A' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it.each([
+    [true, true, 'both'],
+    [true, null, 'filename'],
+    [false, true, 'content'],
+    [null, false, 'metadata'],
+  ])(
+    'tells where a search matches (name: %s, content: %s)',
+    async (matchesName, matchesContent, matchType) => {
+      search.mockResolvedValue([{ ...document, matchesName, matchesContent }]);
+
+      const [result] = await service.searchDocuments(document.ownerId, ' strom ');
+
+      expect(search).toHaveBeenCalledWith(document.ownerId, 'strom');
+      expect(result).toMatchObject({ id: document.id, matchType });
+      expect(result).not.toHaveProperty('matchesName');
+    },
+  );
 
   it('rejects an empty metadata update', async () => {
     await expect(service.updateDocument(document.ownerId, document.id, {})).rejects.toBeInstanceOf(
       BadRequestException,
     );
-    expect(updateForOwner).not.toHaveBeenCalled();
+    expect(updateMetadataForOwner).not.toHaveBeenCalled();
   });
 
   it('accepts an upload with unknown content', async () => {

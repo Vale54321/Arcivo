@@ -1,14 +1,18 @@
 <script lang="ts">
-	import { Download, ExternalLink, FileText, X } from '@lucide/svelte';
+	import { Download, ExternalLink, FileText, Tags, X } from '@lucide/svelte';
 	import { Button } from '@arcivo/ui-components';
 
 	let {
 		documentName,
+		detailsOpen,
+		onToggleDetails,
 		onOpenInNewTab,
 		onDownload,
 		onClose
 	}: {
 		documentName: string;
+		detailsOpen: boolean;
+		onToggleDetails: () => void;
 		onOpenInNewTab: () => void;
 		onDownload: () => void;
 		onClose: () => void;
@@ -27,6 +31,17 @@
 		</h2>
 		<p class="text-xs text-neutral-500 dark:text-neutral-400">PDF-Archivversion</p>
 	</div>
+	<Button
+		variant={detailsOpen ? 'secondary' : 'ghost'}
+		onclick={onToggleDetails}
+		title="Titel, Tags und Notizen bearbeiten"
+		aria-label="Details"
+		aria-expanded={detailsOpen}
+		class="px-2.5 sm:px-3"
+	>
+		<Tags size={17} />
+		<span class="hidden sm:inline">Details</span>
+	</Button>
 	<Button
 		type="button"
 		variant="ghost"

@@ -3,6 +3,8 @@
 	import type { Document } from '$lib/api';
 	import { Button, Spinner } from '@arcivo/ui-components';
 	import DocumentThumbnail from './DocumentThumbnail.svelte';
+	import DocumentTags from './DocumentTags.svelte';
+	import { displayDate, displayTitle } from './document-formatters';
 
 	let {
 		docs,
@@ -98,12 +100,18 @@
 							</div>
 						{/if}
 					</button>
-					<p class="text-sm font-medium text-neutral-800 dark:text-neutral-200" title={doc.name}>
-						{truncateFilename(doc.name)}
+					<p
+						class="line-clamp-2 text-sm font-medium break-words text-neutral-800 dark:text-neutral-200"
+						title={displayTitle(doc)}
+					>
+						{doc.title ?? truncateFilename(doc.name)}
 					</p>
 					<p class="mt-0.5 text-xs text-neutral-400">
-						{formatSize(doc.size)} · {new Date(doc.fileCreatedAt).toLocaleDateString('de-DE')}
+						{formatSize(doc.size)} · {displayDate(doc)}
 					</p>
+					{#if doc.tags.length > 0}
+						<div class="mt-2"><DocumentTags tags={doc.tags} /></div>
+					{/if}
 					<div
 						class="mt-2 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100"
 					>

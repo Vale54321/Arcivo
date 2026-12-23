@@ -137,6 +137,9 @@ describe(TrashService.name, () => {
       {
         id,
         name: 'invoice.pdf',
+        title: null,
+        documentDate: null,
+        tags: [],
         size: '42',
         mimeType: 'application/pdf',
         fileCreatedAt: new Date('2026-08-01T00:00:00.000Z'),

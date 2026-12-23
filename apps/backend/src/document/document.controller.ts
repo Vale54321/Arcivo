@@ -133,7 +133,7 @@ export class DocumentController {
   @ApiQuery({
     name: 'q',
     required: true,
-    description: 'Filename or text search query',
+    description: 'Text to find in the title, filename, tags, notes, custom fields or content',
   })
   @ApiResponse({ status: 200, description: 'Search results returned' })
   async search(
@@ -259,6 +259,8 @@ export class DocumentController {
   @ApiOperation({ summary: 'Update document metadata' })
   @ApiParam({ name: 'id', description: 'Document UUID' })
   @ApiResponse({ status: 200, description: 'Document updated' })
+  @ApiResponse({ status: 400, description: 'Invalid metadata or unknown tag' })
+  @ApiResponse({ status: 404, description: 'Document not found' })
   async updateDocument(
     @CurrentUser() user: AuthenticatedUser,
     @Param(new ZodValidationPipe(idParamsSchema)) params: IdParams,

@@ -2,6 +2,7 @@
 	import { Archive, Download, Info, Trash2 } from '@lucide/svelte';
 	import type { Document } from '$lib/api';
 	import ContextMenu from '$lib/components/ui/ContextMenu.svelte';
+	import { displayTitle } from './document-formatters';
 	import type { MenuItem } from '$lib/components/ui/menu';
 
 	type ContextState = { x: number; y: number; doc: Document };
@@ -42,7 +43,7 @@
 
 <ContextMenu
 	position={state ? { x: state.x, y: state.y } : null}
-	heading={state?.doc.name}
+	heading={state ? displayTitle(state.doc) : undefined}
 	{items}
 	{onClose}
 />

@@ -1,19 +1,26 @@
 <script lang="ts">
 	import { File as FileIcon } from '@lucide/svelte';
 	import type { Document, DocumentDetails } from '$lib/api';
-	import { Button, Modal } from '@arcivo/ui-components';
+	import { Button, Modal, Spinner } from '@arcivo/ui-components';
+	import DocumentMetadataForm from './DocumentMetadataForm.svelte';
+	import { displayTitle } from './document-formatters';
 
 	let {
 		infoDoc,
+		loading,
 		mimeIcon,
 		mimeLabel,
 		formatSize,
+		onSaved,
 		onClose
 	}: {
 		infoDoc: Document | DocumentDetails | null;
+		/** The details of the document are still on their way. */
+		loading: boolean;
 		mimeIcon: (mimeType: string) => typeof FileIcon;
 		mimeLabel: (mimeType: string) => string;
 		formatSize: (bytes: number) => string;
+		onSaved: (doc: DocumentDetails) => void;
 		onClose: () => void;
 	} = $props();
 
@@ -36,12 +43,31 @@
 				<Icon size={18} />
 			</span>
 			<p class="min-w-0 flex-1 truncate font-semibold text-neutral-900 dark:text-neutral-100">
-				{infoDoc.name}
+				{displayTitle(infoDoc)}
 			</p>
 		{/if}
 	{/snippet}
 
 	{#if infoDoc}
+		{#if 'customFields' in infoDoc}
+			{#key infoDoc.id}
+				<DocumentMetadataForm doc={infoDoc} {onSaved} />
+			{/key}
+		{:else if loading}
+			<div class="flex h-96 items-center justify-center text-neutral-500 dark:text-neutral-400">
+				<Spinner size={18} />
+			</div>
+		{:else}
+			<p role="alert" class="text-sm text-red-600 dark:text-red-400">
+				Die Details konnten nicht geladen werden.
+			</p>
+		{/if}
+
+		<h3
+			class="border-t border-neutral-200 pt-5 text-sm font-semibold text-neutral-900 dark:border-neutral-800 dark:text-neutral-100"
+		>
+			Datei
+		</h3>
 		<dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm">
 			<dt class="font-medium whitespace-nowrap text-neutral-500 dark:text-neutral-400">
 				Dateiname

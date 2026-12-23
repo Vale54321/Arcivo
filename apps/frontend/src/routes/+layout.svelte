@@ -7,8 +7,10 @@
 	import AppHeader from '$lib/components/AppHeader.svelte';
 	import SideNav from '$lib/components/SideNav.svelte';
 	import DocumentViewer from '$lib/components/documents/DocumentViewer.svelte';
-	import { api } from '$lib/api';
-	import { documentViewer } from '$lib/stores';
+	import { api, type DocumentDetails } from '$lib/api';
+	import { documentViewer, savedDocument } from '$lib/stores';
+	import { updateRecentDocument } from '$lib/state/recent-documents';
+	import { tagsState } from '$lib/state/tags.svelte';
 	import { setSidebarContext } from '$lib/state/sidebar.svelte';
 	import { setThemeContext } from '$lib/state/theme.svelte';
 	import { events } from '$lib/events';
@@ -28,6 +30,8 @@
 	$effect(() => {
 		if (!$accessToken) {
 			clearCurrentUser();
+			tagsState.reset();
+			savedDocument.set(null);
 			return;
 		}
 
@@ -54,6 +58,14 @@
 		if (page.url.pathname.startsWith('/documents/')) {
 			void goto(resolve('/documents/'), { replaceState: true });
 		}
+	}
+
+	function onDocumentSaved(doc: DocumentDetails) {
+		documentViewer.update((request) =>
+			request?.doc.id === doc.id ? { ...request, doc } : request
+		);
+		savedDocument.set(doc);
+		updateRecentDocument(doc);
 	}
 
 	onMount(() => {
@@ -108,6 +120,7 @@
 		<DocumentViewer
 			doc={$documentViewer.doc}
 			searchQuery={$documentViewer.searchQuery}
+			{onDocumentSaved}
 			onClose={closeDocumentViewer}
 		/>
 	{/key}

@@ -7,18 +7,24 @@ import {
 	documentSearchResultsResponseSchema,
 	documentsResponseSchema,
 	documentUploadResponseSchema,
+	tagResponseSchema,
+	tagsResponseSchema,
 	trashedDocumentsResponseSchema,
 	userResponseSchema,
 	usersResponseSchema
 } from '@arcivo/api-contracts';
 import type {
 	AccessTokenResponse,
+	CreateTagInput,
 	CreateUserInput,
 	Document,
 	DocumentDetails,
 	SearchResult,
 	ResetUserPasswordInput,
+	Tag,
 	TrashedDocument,
+	UpdateDocumentInput,
+	UpdateTagInput,
 	UpdateUserInput,
 	UploadDocumentOptions,
 	UploadResult,
@@ -40,6 +46,7 @@ interface ResponseSchema<T> {
 const API_PATHS = {
 	documents: '/v1/document',
 	trash: '/v1/document/trash',
+	tags: '/v1/tags',
 	login: '/v1/auth/login',
 	developmentLogin: '/v1/auth/development-login',
 	users: '/v1/users',
@@ -131,6 +138,45 @@ export class ArcivoApi {
 			documentSearchResultsResponseSchema,
 			`${API_PATHS.documents}/search?${search}`
 		);
+	}
+
+	updateDocument(id: string, input: UpdateDocumentInput): Promise<DocumentDetails> {
+		return this.request(
+			documentResponseSchema,
+			`${API_PATHS.documents}/${encodeURIComponent(id)}`,
+			{
+				method: 'PATCH',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(input)
+			}
+		);
+	}
+
+	getTags(): Promise<Tag[]> {
+		return this.request(tagsResponseSchema, API_PATHS.tags);
+	}
+
+	createTag(input: CreateTagInput): Promise<Tag> {
+		return this.request(tagResponseSchema, API_PATHS.tags, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(input)
+		});
+	}
+
+	updateTag(id: string, input: UpdateTagInput): Promise<Tag> {
+		return this.request(tagResponseSchema, `${API_PATHS.tags}/${encodeURIComponent(id)}`, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(input)
+		});
+	}
+
+	/** Also removes the tag from all documents. */
+	deleteTag(id: string): Promise<void> {
+		return this.requestNoContent(`${API_PATHS.tags}/${encodeURIComponent(id)}`, {
+			method: 'DELETE'
+		});
 	}
 
 	/** Moves the document to the trash. */

@@ -6,7 +6,11 @@
 	import { getAccessToken } from '$lib/auth';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import DocumentThumbnail from '$lib/components/documents/DocumentThumbnail.svelte';
-	import { formatSize, mimeIcon } from '$lib/components/documents/document-formatters';
+	import {
+		displayTitle,
+		formatSize,
+		mimeIcon
+	} from '$lib/components/documents/document-formatters';
 
 	let docs = $state<TrashedDocument[]>([]);
 	let loading = $state(true);
@@ -43,7 +47,7 @@
 			await api.restoreDocument(doc.id);
 			docs = docs.filter(({ id }) => id !== doc.id);
 		} catch {
-			actionError = `„${doc.name}“ konnte nicht wiederhergestellt werden.`;
+			actionError = `„${displayTitle(doc)}“ konnte nicht wiederhergestellt werden.`;
 		} finally {
 			restoringIds = restoringIds.filter((id) => id !== doc.id);
 		}
@@ -58,7 +62,7 @@
 			await api.deleteDocumentPermanently(doc.id);
 			docs = docs.filter(({ id }) => id !== doc.id);
 		} catch {
-			actionError = `„${doc.name}“ konnte nicht gelöscht werden.`;
+			actionError = `„${displayTitle(doc)}“ konnte nicht gelöscht werden.`;
 		} finally {
 			deleteLoading = false;
 			confirmDoc = null;
@@ -106,7 +110,7 @@
 <ConfirmDialog
 	open={confirmDoc !== null}
 	title="Endgültig löschen"
-	message={confirmDoc ? `„${confirmDoc.name}“ wird unwiderruflich gelöscht.` : ''}
+	message={confirmDoc ? `„${displayTitle(confirmDoc)}“ wird unwiderruflich gelöscht.` : ''}
 	confirmLabel="Endgültig löschen"
 	loading={deleteLoading}
 	onConfirm={confirmDelete}
@@ -188,9 +192,9 @@
 				<div class="min-w-0 flex-1">
 					<p
 						class="truncate text-sm font-medium text-neutral-800 dark:text-neutral-200"
-						title={doc.name}
+						title={displayTitle(doc)}
 					>
-						{doc.name}
+						{displayTitle(doc)}
 					</p>
 					<p class="text-xs text-neutral-500 dark:text-neutral-400">
 						{formatSize(doc.size)} · Gelöscht am {formatDate(doc.deletedAt)}
@@ -203,7 +207,7 @@
 					variant="ghost"
 					loading={restoring}
 					onclick={() => void restore(doc)}
-					aria-label={`„${doc.name}“ wiederherstellen`}
+					aria-label={`„${displayTitle(doc)}“ wiederherstellen`}
 					title="Wiederherstellen"
 					class="px-2 sm:px-4"
 				>
@@ -217,7 +221,7 @@
 					iconOnly
 					disabled={restoring}
 					onclick={() => (confirmDoc = doc)}
-					aria-label={`„${doc.name}“ endgültig löschen`}
+					aria-label={`„${displayTitle(doc)}“ endgültig löschen`}
 					title="Endgültig löschen"
 				>
 					<Trash2 size={15} />

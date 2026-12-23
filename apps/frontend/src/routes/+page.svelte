@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 	import { api, ApiError, type Document, type DocumentDetails, type SearchResult } from '$lib/api';
-	import { documentViewer, uploadOpen, searchQuery } from '$lib/stores';
+	import { documentViewer, savedDocument, uploadOpen, searchQuery } from '$lib/stores';
 	import { events } from '$lib/events';
 	import { getAccessToken } from '$lib/auth';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
@@ -15,7 +15,9 @@
 	import DocumentsPageHeader from '$lib/components/documents/DocumentsPageHeader.svelte';
 	import DragDropOverlay from '$lib/components/documents/DragDropOverlay.svelte';
 	import UploadToastPanel from '$lib/components/documents/UploadToastPanel.svelte';
+	import { updateRecentDocument } from '$lib/state/recent-documents';
 	import {
+		displayTitle,
 		formatSize,
 		mimeIcon,
 		mimeLabel,
@@ -43,6 +45,7 @@
 	let deleteLoading = $state(false);
 	let ctxMenu = $state<{ x: number; y: number; doc: Document } | null>(null);
 	let infoDoc = $state<Document | DocumentDetails | null>(null);
+	let infoLoading = $state(false);
 	let thumbnailStates = $state<Record<string, 'pending' | 'failed'>>({});
 
 	let displayDocs = $derived(activeSearch ? searchResults : docs);
@@ -77,7 +80,13 @@
 			thumbnailStates = { ...thumbnailStates, [documentId]: 'failed' };
 		});
 
+		// When the viewer closes, its last change may still be on the way.
+		const unsubscribeSaved = savedDocument.subscribe((saved) => {
+			if (saved) showSavedDocument(saved);
+		});
+
 		return () => {
+			unsubscribeSaved();
 			unsubscribeGenerated();
 			unsubscribeFailed();
 		};
@@ -256,7 +265,8 @@
 			} else if (result.status === 'restored') {
 				// The document keeps its old name, which can differ from the uploaded file.
 				await reload;
-				const name = docs.find((doc) => doc.id === result.id)?.name ?? file.name;
+				const restored = docs.find((doc) => doc.id === result.id);
+				const name = restored ? displayTitle(restored) : file.name;
 				uploadResults = [
 					...uploadResults,
 					{
@@ -300,12 +310,30 @@
 
 	async function openInfo(doc: Document) {
 		infoDoc = doc;
+		infoLoading = true;
 		try {
 			const full = await api.getDocument(doc.id);
-			infoDoc = full;
-		} catch {
-			infoDoc = doc;
+			// The dialog may have been closed or show another document by now.
+			if (infoDoc?.id === doc.id) infoDoc = full;
+		} catch (error) {
+			console.error('Details konnten nicht geladen werden:', error);
+		} finally {
+			infoLoading = false;
 		}
+	}
+
+	function onDocumentSaved(saved: DocumentDetails) {
+		// The last change is saved when the dialog closes, so it may be gone already.
+		if (infoDoc?.id === saved.id) infoDoc = saved;
+		showSavedDocument(saved);
+		updateRecentDocument(saved);
+	}
+
+	function showSavedDocument(saved: DocumentDetails) {
+		docs = docs.map((doc) => (doc.id === saved.id ? saved : doc));
+		searchResults = searchResults.map((doc) =>
+			doc.id === saved.id ? { ...saved, matchType: doc.matchType } : doc
+		);
 	}
 
 	function removeUploadResult(index: number) {
@@ -316,7 +344,7 @@
 <ConfirmDialog
 	bind:open={confirmOpen}
 	title="In den Papierkorb verschieben"
-	message={confirmDoc ? `„${confirmDoc.name}" wird in den Papierkorb verschoben.` : ''}
+	message={confirmDoc ? `„${displayTitle(confirmDoc)}" wird in den Papierkorb verschoben.` : ''}
 	confirmLabel="Verschieben"
 	loading={deleteLoading}
 	onConfirm={confirmDelete}
@@ -402,4 +430,12 @@
 	onDismiss={removeUploadResult}
 />
 
-<DocumentInfoModal {infoDoc} {mimeIcon} {mimeLabel} {formatSize} onClose={() => (infoDoc = null)} />
+<DocumentInfoModal
+	{infoDoc}
+	loading={infoLoading}
+	{mimeIcon}
+	{mimeLabel}
+	{formatSize}
+	onSaved={onDocumentSaved}
+	onClose={() => (infoDoc = null)}
+/>

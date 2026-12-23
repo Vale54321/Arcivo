@@ -8,6 +8,7 @@ import { ThumbnailProcessor } from 'jobs/processors/thumbnail.processor';
 import { TrashCleanupProcessor } from 'jobs/processors/trash-cleanup.processor';
 import { LoggingModule } from 'logging/logging.module';
 import { StorageModule } from 'storage/storage.module';
+import { TagModule } from 'tag/tag.module';
 import { DocumentController } from './document.controller';
 import { DocumentRepository } from './document.repository';
 import { DocumentService } from './document.service';
@@ -16,7 +17,7 @@ import { FileHashService } from './services/file-hash.service';
 import { TrashService } from './trash.service';
 
 @Module({
-  imports: [DatabaseModule, StorageModule, EventModule, JobModule, LoggingModule],
+  imports: [DatabaseModule, StorageModule, EventModule, JobModule, LoggingModule, TagModule],
   controllers: [DocumentController],
   providers: [
     DocumentService,
