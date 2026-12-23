@@ -4,6 +4,10 @@ import { UserCredentialsEntity, UserEntity } from 'database/database.types';
 import { PasswordService } from 'user/password.service';
 import { UserService } from 'user/user.service';
 import { AuthService } from '../auth.service';
+import {
+  LoginRateLimiterService,
+  TooManyLoginAttemptsException,
+} from '../login-rate-limiter.service';
 
 jest.mock('kysely', () => ({ Kysely: class Kysely {} }));
 
@@ -25,12 +29,18 @@ describe(AuthService.name, () => {
     passwordHash: 'argon2id-password-hash',
   };
 
+  const clientIp = '203.0.113.7';
+  const attempt = { keys: ['account', 'client'] };
+
   let signAsync: jest.Mock;
   let findByEmailForAuthentication: jest.MockedFunction<
     UserService['findByEmailForAuthentication']
   >;
   let verify: jest.MockedFunction<PasswordService['verify']>;
   let getConfig: jest.Mock;
+  let reserve: jest.Mock;
+  let succeed: jest.Mock;
+  let cancel: jest.Mock;
   let service: AuthService;
 
   beforeEach(() => {
@@ -38,11 +48,15 @@ describe(AuthService.name, () => {
     findByEmailForAuthentication = jest.fn();
     verify = jest.fn();
     getConfig = jest.fn();
+    reserve = jest.fn().mockResolvedValue(attempt);
+    succeed = jest.fn();
+    cancel = jest.fn();
     service = new AuthService(
       { signAsync } as unknown as JwtService,
       { findByEmailForAuthentication } as unknown as UserService,
       { verify } as unknown as PasswordService,
       { get: getConfig } as unknown as ConfigService,
+      { reserve, succeed, cancel } as unknown as LoginRateLimiterService,
     );
   });
 
@@ -63,12 +77,11 @@ describe(AuthService.name, () => {
     verify.mockResolvedValue(true);
 
     await expect(
-      service.login({
-        email: user.email,
-        password: 'correct horse battery staple',
-      }),
+      service.login({ email: user.email, password: 'correct horse battery staple' }, clientIp),
     ).resolves.toEqual({ accessToken: 'signed.jwt.token' });
 
+    expect(reserve).toHaveBeenCalledWith(user.email, clientIp);
+    expect(succeed).toHaveBeenCalledWith(attempt);
     expect(verify).toHaveBeenCalledWith(credentials.passwordHash, 'correct horse battery staple');
   });
 
@@ -77,16 +90,46 @@ describe(AuthService.name, () => {
     verify.mockResolvedValue(true);
 
     await expect(
-      service.login({
-        email: user.email,
-        password: 'correct horse battery staple',
-      }),
+      service.login({ email: user.email, password: 'correct horse battery staple' }, clientIp),
     ).rejects.toThrow('Invalid email or password');
 
     expect(verify).toHaveBeenCalledWith(
       expect.stringMatching(/^\$argon2id\$/),
       'correct horse battery staple',
     );
+  });
+
+  it('keeps a failed login counted', async () => {
+    findByEmailForAuthentication.mockResolvedValue(credentials);
+    verify.mockResolvedValue(false);
+
+    await expect(
+      service.login({ email: user.email, password: 'wrong password' }, clientIp),
+    ).rejects.toThrow('Invalid email or password');
+
+    expect(succeed).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it('does not count an attempt that failed because of a server error', async () => {
+    findByEmailForAuthentication.mockRejectedValue(new Error('database unavailable'));
+
+    await expect(
+      service.login({ email: user.email, password: 'some password' }, clientIp),
+    ).rejects.toThrow('database unavailable');
+
+    expect(cancel).toHaveBeenCalledWith(attempt);
+  });
+
+  it('does not check the password once the limit is reached', async () => {
+    reserve.mockRejectedValue(new TooManyLoginAttemptsException(60));
+
+    await expect(
+      service.login({ email: user.email, password: 'some password' }, clientIp),
+    ).rejects.toBeInstanceOf(TooManyLoginAttemptsException);
+
+    expect(findByEmailForAuthentication).not.toHaveBeenCalled();
+    expect(verify).not.toHaveBeenCalled();
   });
 
   it('issues a token for the default administrator only when development auto-auth is enabled', async () => {

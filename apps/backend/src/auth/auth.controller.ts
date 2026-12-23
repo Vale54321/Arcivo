@@ -1,12 +1,15 @@
-import { Body, Controller, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, HttpCode, Ip, Post, Res } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { AuthService } from './auth.service';
+import { TooManyLoginAttemptsException } from './login-rate-limiter.service';
 import {
   accessTokenResponseSchema,
   loginRequestSchema,
@@ -26,10 +29,22 @@ export class AuthController {
   @ApiOkResponse({ description: 'Signed JWT access token' })
   @ApiBadRequestResponse({ description: 'Invalid login request' })
   @ApiUnauthorizedResponse({ description: 'Invalid email or password' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many failed login attempts. The Retry-After header contains the wait time.',
+  })
   async login(
     @Body(new ZodValidationPipe(loginRequestSchema)) dto: LoginRequest,
+    @Ip() clientIp: string,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<AccessTokenResponse> {
-    return accessTokenResponseSchema.parse(await this.authService.login(dto));
+    try {
+      return accessTokenResponseSchema.parse(await this.authService.login(dto, clientIp));
+    } catch (error) {
+      if (error instanceof TooManyLoginAttemptsException) {
+        response.setHeader('Retry-After', error.retryAfterSeconds);
+      }
+      throw error;
+    }
   }
 
   @Post('development-login')
