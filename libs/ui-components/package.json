@@ -20,17 +20,21 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "serve": "vite --config playground/vite.config.ts --host 0.0.0.0 --port 6006",
     "playground:build": "vite build --config playground/vite.config.ts",
-    "test": "npm run check"
+    "test": "npm run check && vitest run"
   },
   "devDependencies": {
     "@sveltejs/package": "^2.5.8",
     "@sveltejs/vite-plugin-svelte": "^7.3.0",
     "@tailwindcss/vite": "^4.3.3",
+    "@testing-library/svelte": "^5.4.2",
+    "@testing-library/user-event": "^14.6.15",
+    "jsdom": "^31.3.0",
     "svelte": "^5.51.0",
     "svelte-check": "^4.4.2",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",
-    "vite": "^8.2.2"
+    "vite": "^8.2.2",
+    "vitest": "^4.1.12"
   },
   "dependencies": {
     "@lucide/svelte": "^1.33.0",

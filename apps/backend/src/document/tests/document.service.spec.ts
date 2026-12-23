@@ -8,7 +8,6 @@ import { TagService } from 'tag/tag.service';
 import { FileHashService } from '../services/file-hash.service';
 
 jest.mock('kysely', () => ({ Kysely: class Kysely {} }));
-jest.mock('../utils/file-type', () => ({ getMimeType: jest.fn() }));
 
 describe(DocumentService.name, () => {
   let service: DocumentService;

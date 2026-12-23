@@ -121,6 +121,17 @@ Stop the supporting containers with:
 docker compose down
 ```
 
+## Unit tests
+
+`npm test` runs the unit tests of all projects, `npm test --workspace frontend`
+those of one project. The frontend and the UI components are tested with
+Testing Library in jsdom, a simulated browser. Everything that needs a real
+browser, database or file conversion belongs in the tests described below.
+
+The tests of the login limit need Valkey and are skipped without it. Set
+`TEST_REDIS_PORT` to the port of a local Valkey to run them. In Forgejo, every
+pull request runs all of them.
+
 ## Integration tests
 
 The tests in `apps/backend/test/integration` start the built backend with real
