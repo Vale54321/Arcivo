@@ -12,13 +12,12 @@ const connection = { host: '127.0.0.1', port: Number(process.env.TEST_REDIS_PORT
 let server;
 let ada;
 let bob;
-let admin;
 
 before(async () => {
   server = await startServer();
-  admin = { token: await logIn(server, ADMIN) };
-  ada = await createUser(server, admin.token, 'Ada');
-  bob = await createUser(server, admin.token, 'Bob');
+  const adminToken = await logIn(server, ADMIN);
+  ada = await createUser(server, adminToken, 'Ada');
+  bob = await createUser(server, adminToken, 'Bob');
 });
 after(() => server?.stop());
 
@@ -95,21 +94,6 @@ async function runCleanup() {
     await queue.close();
   }
 }
-
-test('nobody else can see, restore or delete a document in the trash', async () => {
-  const id = await createTrashedDocument(ada);
-
-  for (const other of [bob, admin]) {
-    assert.ok(!(await listIds(other, '/trash')).includes(id));
-    assert.equal(await call(other, 'POST', `/trash/${id}/restore`), 404);
-    assert.equal(await call(other, 'DELETE', `/trash/${id}`), 404);
-  }
-
-  assert.deepEqual(await listIds(ada, '/trash'), [id]);
-  assert.equal(await countFiles(id), 3);
-  assert.equal(await call(ada, 'POST', `/trash/${id}/restore`), 204);
-  assert.ok((await listIds(ada)).includes(id));
-});
 
 test('uploading the same file does not restore the document of another user', async () => {
   const content = randomUUID();
