@@ -174,6 +174,9 @@ services:
       REDIS_PORT: 6379
       GOTENBERG_URL: http://gotenberg:3000
       JWT_SECRET: ${JWT_SECRET}
+      # Number of reverse proxies in front of the backend, see below.
+      # Warning: use 0 without a proxy. Otherwise clients can bypass the login limit.
+      TRUST_PROXY: 1
     volumes:
       - ./data/library:/app/library
       - ./data/temp:/app/temp
@@ -227,6 +230,24 @@ networks:
   converter:
     internal: true
 ```
+
+### Login rate limit and reverse proxies
+
+After 5 failed logins for one account, or 30 failed logins in total, a client
+address is blocked from logging in for up to 15 minutes. The counters are stored
+in Valkey.
+
+Behind a reverse proxy, the backend only sees the address of the proxy. Set
+`TRUST_PROXY` so that it reads the client address from `X-Forwarded-For`.
+Otherwise all users share one limit, and one attacker can block everyone.
+
+- `TRUST_PROXY=1`: number of proxies in front of the backend
+- `TRUST_PROXY=172.20.0.0/16`: addresses or subnets of the proxies, separated by
+  commas
+- `TRUST_PROXY=0` (default): no proxy, ignore the header
+
+Only set it if clients cannot reach the backend directly. Otherwise they can
+forge the header and bypass the limit.
 
 ### Gotenberg security
 
