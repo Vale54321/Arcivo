@@ -143,6 +143,11 @@ In Forgejo, every pull request runs these tests. The run page offers
 `e2e-screenshots` for download, and `e2e-report` if something failed. To add a
 picture, call `takeScreenshot(page, 'name')` in a test.
 
+The document tests upload the files in `apps/e2e/fixtures` and wait for the real
+conversion. Each of them creates its own user, so they can run at the same time.
+Tests of the conversion itself run in Chromium only, because it happens on the
+server.
+
 **When a pull request changes the UI, add a few of these screenshots to it as a
 comment.** If no test shows the changed page yet, add a `takeScreenshot` call.
 

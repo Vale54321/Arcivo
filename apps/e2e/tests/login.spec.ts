@@ -1,19 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { ADMIN, submitLogin } from './auth.js';
 import {
   closeSidebarOnSmallScreen,
   expectPageFitsScreen,
   openSidebarOnSmallScreen,
 } from './layout.js';
 import { takeScreenshot } from './screenshot.js';
-
-// The administrator that the database migrations create.
-const ADMIN = { email: 'admin@example.com', password: 'changeme', displayName: 'Admin' };
-
-async function submitLogin(page: Page, email: string, password: string): Promise<void> {
-  await page.getByLabel('E-Mail-Adresse').fill(email);
-  await page.getByLabel('Passwort').fill(password);
-  await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
-}
 
 test('logs in, stays logged in after a reload and logs out', async ({ page }) => {
   await page.goto('/');
