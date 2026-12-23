@@ -11,6 +11,7 @@ npm workspaces, orchestrated by Nx. Node.js 24.
 | -------------------- | --------------------------------------------------------------------------- |
 | `apps/backend`       | NestJS 11 API: Kysely on PostgreSQL, BullMQ on Valkey, Gotenberg, Poppler   |
 | `apps/frontend`      | SvelteKit 2 / Svelte 5 static SPA, Tailwind CSS 4                           |
+| `apps/e2e`           | Playwright tests against the production image                               |
 | `libs/api-contracts` | Zod schemas and types for requests, responses and events, used by both apps |
 | `libs/ui-components` | Shared Svelte components (`src`) and a playground that shows them           |
 
@@ -27,8 +28,9 @@ npm run dev                                       # backend :3000, frontend :517
 npm run build
 npm run lint
 npx nx run-many -t check                          # type checks
-npx nx run-many -t test,test:database             # all tests, as in CI
-npx nx run backend:test                           # one project
+npx nx run backend:test                           # unit tests of one project
+npx nx run backend:test:database                  # backend with real PostgreSQL and Valkey
+npm run e2e -- login.spec.ts --project=chromium   # one end-to-end file in one browser
 npx oxfmt --write <files>                         # format the files you changed
 ```
 
@@ -40,7 +42,22 @@ npx oxfmt --write <files>                         # format the files you changed
   change, run `npx nx run @arcivo/api-contracts:build` first.
 - To run a single backend test: `cd apps/backend && npx jest <pattern>`.
 
-Before you finish a change, run lint, check and the tests of the affected projects.
+## Testing
+
+Match the testing to the size and risk of the change, and keep the work moving. CI runs the full test
+suite and the end-to-end tests in all browsers on every pull request, so do not repeat that locally.
+
+| Change                                                     | Check locally before the pull request                                              |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Docs, comments, text, other tiny edits                     | Nothing beyond formatting; do not start the app                                    |
+| Normal code change                                         | Build, lint and check the affected projects, run their tests that cover the change |
+| Visible or risky (UI, auth, migrations, document pipeline) | The same, and try the change briefly in the running app, usually in one browser    |
+
+- Test in another browser only if the change or bug is specific to it, e.g. a Safari fix in WebKit.
+- Add tests for new behavior and fixed bugs, but not for every small edit.
+- Do not rerun checks that passed unless the code they cover has changed since.
+- If CI fails, reproduce only the failing test locally.
+- Say briefly in the pull request what you did not check locally.
 
 ## Backend conventions
 

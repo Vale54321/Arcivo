@@ -157,7 +157,8 @@ so it does not touch your development environment. Results are in
   with `npx playwright show-report apps/e2e/artifacts/report`.
 - `services.log`: output of the backend and the other services
 
-In Forgejo, every pull request runs these tests. The run page offers
+In Forgejo, every pull request runs these tests in all browsers, so locally the
+files that cover your change in one browser are usually enough. The run page offers
 `e2e-screenshots` for download, and `e2e-report` if something failed. To add a
 picture, call `takeScreenshot(page, 'name')` in a test.
 
