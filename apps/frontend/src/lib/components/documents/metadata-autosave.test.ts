@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, type DocumentDetails } from '$lib/api';
-import { MetadataAutosave } from './metadata-autosave.svelte';
+import { loadSavedDocument, MetadataAutosave } from './metadata-autosave.svelte';
 
 const id = '11111111-1111-4111-8111-111111111111';
 
@@ -46,6 +46,23 @@ describe('MetadataAutosave', () => {
 
 		expect(updateDocument.mock.lastCall).toEqual([id, { tagIds: ['a', 'b'] }]);
 		expect(autosave.status).toBe('saved');
+	});
+
+	it('waits for a running save before the document is loaded again', async () => {
+		const getDocument = vi.spyOn(api, 'getDocument').mockResolvedValue({ id } as DocumentDetails);
+		let finish!: () => void;
+		updateDocument.mockImplementationOnce(
+			() => new Promise((resolve) => (finish = () => resolve({ id } as DocumentDetails)))
+		);
+
+		autosave.changeNow({ title: 'Strom' });
+		const loading = loadSavedDocument(id);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(getDocument).not.toHaveBeenCalled();
+		finish();
+		await loading;
+
+		expect(getDocument).toHaveBeenCalledOnce();
 	});
 
 	it('keeps changes that could not be saved for the next attempt', async () => {
