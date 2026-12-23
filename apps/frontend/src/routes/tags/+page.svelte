@@ -5,6 +5,7 @@
 	import type { Tag } from '$lib/api';
 	import { getAccessToken } from '$lib/auth';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import { documentsHref } from '$lib/components/filters/document-filter';
 	import TagChip from '$lib/components/tags/TagChip.svelte';
 	import TagEditorModal from '$lib/components/tags/TagEditorModal.svelte';
 	import { tagsState } from '$lib/state/tags.svelte';
@@ -115,9 +116,19 @@
 				<div class="min-w-0 flex-1">
 					<div class="flex items-center gap-3">
 						<TagChip {tag} size="md" />
-						<span class="shrink-0 text-xs text-neutral-500 dark:text-neutral-400">
-							{countLabel(tag.documentCount)}
-						</span>
+						{#if tag.documentCount > 0}
+							<a
+								href={documentsHref({ tags: [tag.id] })}
+								aria-label={`${countLabel(tag.documentCount)} mit „${tag.name}“ anzeigen`}
+								class="shrink-0 rounded text-xs text-neutral-500 underline underline-offset-2 outline-none hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-red-500 dark:text-neutral-400 dark:hover:text-neutral-100"
+							>
+								{countLabel(tag.documentCount)}
+							</a>
+						{:else}
+							<span class="shrink-0 text-xs text-neutral-500 dark:text-neutral-400">
+								{countLabel(0)}
+							</span>
+						{/if}
 					</div>
 					{#if tag.description}
 						<p class="mt-1.5 text-sm text-neutral-600 dark:text-neutral-300">{tag.description}</p>

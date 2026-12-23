@@ -6,11 +6,14 @@
 	let {
 		tag,
 		size = 'sm',
-		onRemove
+		onRemove,
+		onSelect
 	}: {
 		tag: Pick<DocumentTag, 'name' | 'color'>;
 		size?: 'sm' | 'md';
 		onRemove?: () => void;
+		/** Makes the name a button. */
+		onSelect?: () => void;
 	} = $props();
 </script>
 
@@ -19,7 +22,21 @@
 		? 'px-2 py-0.5 text-[11px] leading-4'
 		: 'px-2.5 py-1 text-xs'} {TAG_COLOR_STYLES[tag.color].chip}"
 >
-	<span class="truncate" title={tag.name}>{tag.name}</span>
+	{#if onSelect}
+		<button
+			type="button"
+			onclick={(event) => {
+				// The document behind the tag must not open.
+				event.stopPropagation();
+				onSelect();
+			}}
+			title={`Nach „${tag.name}“ filtern`}
+			class="cursor-pointer truncate rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-current"
+			>{tag.name}</button
+		>
+	{:else}
+		<span class="truncate" title={tag.name}>{tag.name}</span>
+	{/if}
 	{#if onRemove}
 		<button
 			type="button"

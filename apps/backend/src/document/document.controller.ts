@@ -34,10 +34,13 @@ import { createReadStream } from 'node:fs';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import 'multer';
 import {
+  documentPageQuerySchema,
   documentSearchQuerySchema,
   documentUploadRequestSchema,
   idParamsSchema,
   updateDocumentRequestSchema,
+  type DocumentPageQuery,
+  type DocumentPageResponse,
   type DocumentResponse,
   type DocumentSearchQuery,
   type DocumentSearchResultResponse,
@@ -55,6 +58,7 @@ import {
 } from './interceptors/document-upload.interceptor';
 import { DocumentService } from './document.service';
 import { TrashService } from './trash.service';
+import { ApiFilterQueries } from './decorators/api-filter-queries.decorator';
 import { contentDisposition } from './utils/filename';
 
 @Controller('document')
@@ -128,8 +132,24 @@ export class DocumentController {
     return await this.service.getAllDocuments(user.id);
   }
 
+  @Get('filter')
+  @ApiOperation({
+    summary: 'List documents page by page, with filters',
+    description:
+      'All filters are optional and must all apply. Lists are separated by commas, dates are inclusive.',
+  })
+  @ApiFilterQueries()
+  @ApiResponse({ status: 200, description: 'Page of documents returned' })
+  @ApiResponse({ status: 400, description: 'Invalid filter' })
+  async filter(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodValidationPipe(documentPageQuerySchema)) query: DocumentPageQuery,
+  ): Promise<DocumentPageResponse> {
+    return await this.service.filterDocuments(user.id, query);
+  }
+
   @Get('search')
-  @ApiOperation({ summary: 'Search documents' })
+  @ApiOperation({ summary: 'Search documents, at most 50 results' })
   @ApiQuery({
     name: 'q',
     required: true,

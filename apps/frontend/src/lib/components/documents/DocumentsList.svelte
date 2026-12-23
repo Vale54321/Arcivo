@@ -1,6 +1,16 @@
 <script lang="ts">
-	import { Archive, Download, EllipsisVertical, Trash2, File as FileIcon } from '@lucide/svelte';
-	import type { Document } from '$lib/api';
+	import { 
+		ArrowDown,
+		ArrowUp,
+		Archive,
+		Download,
+		EllipsisVertical,
+		Trash2,
+		File as FileIcon
+	 } from '@lucide/svelte';
+	import type { Document, DocumentSort, DocumentTag } from '$lib/api';
+	import { rememberScroll } from '$lib/state/document-list.svelte';
+	import LoadMore from './LoadMore.svelte';
 	import { Button, Spinner } from '@arcivo/ui-components';
 	import DocumentThumbnail from './DocumentThumbnail.svelte';
 	import DocumentTags from './DocumentTags.svelte';
@@ -9,7 +19,9 @@
 	let {
 		docs,
 		loading,
-		activeSearch,
+		filtered,
+		sort,
+		onSort,
 		mimeIcon,
 		mimeLabel,
 		formatSize,
@@ -18,11 +30,15 @@
 		onOpenContextMenu,
 		onDownloadArchive,
 		onDownloadOriginal,
-		onDelete
+		onDelete,
+		onSelectTag,
+		onClearFilter
 	}: {
 		docs: Document[];
 		loading: boolean;
-		activeSearch: string;
+		filtered: boolean;
+		sort: DocumentSort;
+		onSort: (sort: DocumentSort) => void;
 		mimeIcon: (mimeType: string) => typeof FileIcon;
 		mimeLabel: (mimeType: string) => string;
 		formatSize: (bytes: number) => string;
@@ -32,8 +48,33 @@
 		onDownloadArchive: (doc: Document) => void;
 		onDownloadOriginal: (doc: Document) => void;
 		onDelete: (doc: Document, e: MouseEvent) => void;
+		onSelectTag: (tag: DocumentTag) => void;
+		onClearFilter: () => void;
 	} = $props();
+
+	/** The first click sorts names upwards, but shows the newest and largest documents first. */
+	function toggleSort(column: 'title' | 'size' | 'date') {
+		if (sort === `${column}-desc`) onSort(`${column}-asc`);
+		else if (sort === `${column}-asc`) onSort(`${column}-desc`);
+		else onSort(column === 'title' ? 'title-asc' : `${column}-desc`);
+	}
 </script>
+
+{#snippet sortable(label: string, column: 'title' | 'size' | 'date')}
+	<button
+		type="button"
+		onclick={() => toggleSort(column)}
+		title={`Nach ${label} sortieren`}
+		class="inline-flex cursor-pointer items-center gap-1 rounded tracking-wider uppercase outline-none hover:text-neutral-700 focus-visible:ring-2 focus-visible:ring-red-500 dark:hover:text-neutral-200"
+	>
+		{label}
+		{#if sort === `${column}-asc`}
+			<ArrowUp size={12} aria-hidden="true" />
+		{:else if sort === `${column}-desc`}
+			<ArrowDown size={12} aria-hidden="true" />
+		{/if}
+	</button>
+{/snippet}
 
 <div
 	class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900"
@@ -48,7 +89,11 @@
 				></th>
 				<th
 					class="min-w-0 flex-1 px-4 py-3 text-left text-xs font-medium tracking-wider text-neutral-400 uppercase dark:text-neutral-500"
-					>Name</th
+					aria-sort={sort === 'title-asc'
+						? 'ascending'
+						: sort === 'title-desc'
+							? 'descending'
+							: undefined}>{@render sortable('Name', 'title')}</th
 				>
 				<th
 					class="w-28 shrink-0 px-4 py-3 text-left text-xs font-medium tracking-wider text-neutral-400 uppercase max-sm:hidden dark:text-neutral-500"
@@ -56,16 +101,28 @@
 				>
 				<th
 					class="w-24 shrink-0 px-4 py-3 text-left text-xs font-medium tracking-wider text-neutral-400 uppercase max-sm:hidden dark:text-neutral-500"
-					>Größe</th
+					aria-sort={sort === 'size-asc'
+						? 'ascending'
+						: sort === 'size-desc'
+							? 'descending'
+							: undefined}>{@render sortable('Größe', 'size')}</th
 				>
 				<th
 					class="w-36 shrink-0 px-4 py-3 text-left text-xs font-medium tracking-wider text-neutral-400 uppercase max-sm:hidden dark:text-neutral-500"
-					>Datum</th
+					aria-sort={sort === 'date-asc'
+						? 'ascending'
+						: sort === 'date-desc'
+							? 'descending'
+							: undefined}>{@render sortable('Datum', 'date')}</th
 				>
 				<th class="w-24 shrink-0 px-4 py-3 touch:w-13"></th>
 			</tr>
 		</thead>
-		<tbody class="block min-h-0 w-full flex-1 overflow-y-auto">
+		<tbody
+			class="block min-h-0 w-full flex-1 overflow-y-auto"
+			data-document-scroller
+			{@attach rememberScroll}
+		>
 			{#if loading}
 				{#each [1, 2, 3] as row (row)}
 					<tr class="flex items-center border-b border-neutral-100 dark:border-neutral-800/60">
@@ -100,9 +157,12 @@
 			{:else if docs.length === 0}
 				<tr class="flex">
 					<td class="flex-1 px-4 py-16 text-center text-sm text-neutral-400">
-						{activeSearch
-							? `Keine Ergebnisse für „${activeSearch}".`
-							: 'Noch keine Dokumente vorhanden.'}
+						{#if filtered}
+							<p class="mb-4">Kein Dokument passt zu diesem Filter.</p>
+							<Button onclick={onClearFilter}>Alle Dokumente anzeigen</Button>
+						{:else}
+							Noch keine Dokumente vorhanden.
+						{/if}
 					</td>
 				</tr>
 			{:else}
@@ -158,7 +218,7 @@
 								{mimeLabel(doc.mimeType)} · {formatSize(doc.size)} · {displayDate(doc)}
 							</p>
 							{#if doc.tags.length > 0}
-								<div class="mt-1"><DocumentTags tags={doc.tags} max={4} /></div>
+								<div class="mt-1"><DocumentTags tags={doc.tags} max={4} onSelect={onSelectTag} /></div>
 							{/if}
 						</td>
 						<td class="w-28 shrink-0 px-4 py-3 max-sm:hidden">
@@ -226,6 +286,7 @@
 						</td>
 					</tr>
 				{/each}
+				<tr class="block"><td class="block"><LoadMore /></td></tr>
 			{/if}
 		</tbody>
 	</table>

@@ -5,31 +5,18 @@
 	type ViewMode = 'list' | 'grid';
 
 	let {
-		activeSearch,
-		documentCount,
-		resultCount,
+		description,
 		viewMode,
 		onSetViewMode
 	}: {
-		activeSearch: string;
-		/** Without a number, for example after an error, no count is shown. */
-		documentCount?: number;
-		resultCount?: number;
+		/** Left out while nothing is known, for example after an error. */
+		description?: string;
 		viewMode: ViewMode;
 		onSetViewMode: (mode: ViewMode) => void;
 	} = $props();
-
-	let description = $derived.by(() => {
-		if (activeSearch) {
-			if (resultCount === undefined) return undefined;
-			return `${resultCount} Ergebnis${resultCount !== 1 ? 'se' : ''} für „${activeSearch}"`;
-		}
-		if (documentCount === undefined) return undefined;
-		return `${documentCount} Dokument${documentCount !== 1 ? 'e' : ''} gespeichert`;
-	});
 </script>
 
-<div class="mb-8 flex items-center justify-between">
+<div class="mb-5 flex items-center justify-between">
 	<Header level={1} title="Dokumente" {description} class="!mb-0" />
 	<div
 		class="flex items-center gap-1 rounded-lg border border-neutral-200 bg-neutral-50 p-1 dark:border-neutral-800 dark:bg-neutral-900"

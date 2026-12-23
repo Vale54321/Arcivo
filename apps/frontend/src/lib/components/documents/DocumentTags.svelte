@@ -2,7 +2,11 @@
 	import type { DocumentTag } from '$lib/api';
 	import TagChip from '$lib/components/tags/TagChip.svelte';
 
-	let { tags, max = 2 }: { tags: DocumentTag[]; max?: number } = $props();
+	let {
+		tags,
+		max = 2,
+		onSelect
+	}: { tags: DocumentTag[]; max?: number; onSelect?: (tag: DocumentTag) => void } = $props();
 
 	// "+1" takes as much space as the tag it would hide.
 	let shown = $derived(tags.length <= max + 1 ? tags : tags.slice(0, max));
@@ -11,7 +15,7 @@
 
 <span class="flex min-w-0 flex-wrap items-center gap-1" data-testid="document-tags">
 	{#each shown as tag (tag.id)}
-		<TagChip {tag} />
+		<TagChip {tag} onSelect={onSelect && (() => onSelect(tag))} />
 	{/each}
 	{#if hidden.length > 0}
 		<span

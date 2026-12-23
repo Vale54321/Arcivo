@@ -2,10 +2,12 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { tick } from 'svelte';
-	import { Search } from '@lucide/svelte';
+	import { ListFilter, Search } from '@lucide/svelte';
 	import { api, ApiError, type Document, type SearchResult } from '$lib/api';
-	import { Overlay } from '@arcivo/ui-components';
-	import { documentViewer, searchQuery } from '$lib/stores';
+	import { ActionItem, Overlay } from '@arcivo/ui-components';
+	import { documentsHref } from '$lib/components/filters/document-filter';
+	import { documentViewer } from '$lib/stores';
+	import { page } from '$app/state';
 	import { addRecentDocument, loadRecentDocuments } from '$lib/state/recent-documents';
 	import SearchResultItem from '$lib/components/search/SearchResultItem.svelte';
 
@@ -84,14 +86,14 @@
 		const contentMatch =
 			'matchType' in doc && (doc.matchType === 'content' || doc.matchType === 'both');
 		documentViewer.set({ doc, searchQuery: contentMatch && term ? term : undefined });
-		void goto(resolve(`/documents/${encodeURIComponent(doc.id)}/`));
+		void goto(resolve(`/documents/${encodeURIComponent(doc.id)}/`) + page.url.search);
 		close();
 	}
 
-	function applyFilter() {
+	function showAll() {
 		const term = query.trim();
 		if (!term) return;
-		searchQuery.set(term);
+		void goto(documentsHref({ q: term }));
 		close();
 	}
 
@@ -128,7 +130,7 @@
 				event.preventDefault();
 				const doc = visibleDocs[highlighted];
 				if (doc) select(doc);
-				else applyFilter();
+				else showAll();
 				break;
 			}
 		}
@@ -208,5 +210,11 @@
 				/>
 			{/each}
 		</ul>
+		<div class="border-t border-neutral-200 p-2 dark:border-neutral-700">
+			<ActionItem onclick={showAll}>
+				{#snippet leading()}<ListFilter size={16} />{/snippet}
+				Alle Treffer in der Dokumentenliste anzeigen
+			</ActionItem>
+		</div>
 	{/if}
 </Overlay>

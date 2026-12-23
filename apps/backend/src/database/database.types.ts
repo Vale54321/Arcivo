@@ -1,5 +1,5 @@
-import type { DocumentCustomField, TagColor } from '@arcivo/api-contracts';
-import { ColumnType, Generated, Insertable, Selectable, Updateable } from 'kysely';
+import type { DocumentCustomField, DocumentFilter, TagColor } from '@arcivo/api-contracts';
+import { ColumnType, Generated, GeneratedAlways, Insertable, Selectable, Updateable } from 'kysely';
 
 export interface DocumentTable {
   id: Generated<string>;
@@ -26,6 +26,8 @@ export interface DocumentTable {
   title: Generated<string | null>;
   /** A calendar date such as `2026-12-24`, see `DatabaseModule`. */
   documentDate: Generated<string | null>;
+  /** The document date, or the date of the file if there is none. */
+  effectiveDate: GeneratedAlways<string>;
   notes: Generated<string | null>;
   /** Written as a JSON string, because pg turns arrays into PostgreSQL arrays. */
   customFields: ColumnType<DocumentCustomField[], string | undefined, string>;
@@ -107,12 +109,28 @@ export interface DocumentTagTable {
   tagId: string;
 }
 
+export interface SavedSearchTable {
+  id: Generated<string>;
+
+  ownerId: string;
+  name: string;
+  filter: ColumnType<DocumentFilter, string, string>;
+  pinned: Generated<boolean>;
+
+  createdAt: Generated<Date>;
+}
+
+export type SavedSearchEntity = Selectable<SavedSearchTable>;
+export type NewSavedSearch = Insertable<SavedSearchTable>;
+export type SavedSearchUpdate = Updateable<SavedSearchTable>;
+
 export interface Database {
   documents: DocumentTable;
   sessions: SessionTable;
   settings: SettingTable;
   userIdentities: UserIdentityTable;
   documentTags: DocumentTagTable;
+  savedSearches: SavedSearchTable;
   tags: TagTable;
   users: UserTable;
 }

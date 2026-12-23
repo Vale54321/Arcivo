@@ -10,14 +10,17 @@ import {
 	accessTokenResponseSchema,
 	apiErrorResponseSchema,
 	authorizationUrlResponseSchema,
+	documentFilterToParams,
+	documentPageResponseSchema,
 	documentResponseSchema,
 	documentSearchResultsResponseSchema,
-	documentsResponseSchema,
 	documentUploadResponseSchema,
 	identitiesResponseSchema,
 	loginOptionsResponseSchema,
 	settingsResponseSchema,
 	testProviderResponseSchema,
+	savedSearchesResponseSchema,
+	savedSearchResponseSchema,
 	tagResponseSchema,
 	tagsResponseSchema,
 	trashedDocumentsResponseSchema,
@@ -27,10 +30,14 @@ import {
 import type {
 	AccessTokenResponse,
 	AuthorizationUrl,
+	CreateSavedSearchInput,
 	CreateTagInput,
 	CreateUserInput,
-	Document,
 	DocumentDetails,
+	DocumentFilter,
+	DocumentPage,
+	DocumentPageOptions,
+	SavedSearch,
 	LinkedIdentity,
 	LoginOptions,
 	ProviderTestResult,
@@ -41,6 +48,7 @@ import type {
 	Tag,
 	TrashedDocument,
 	UpdateDocumentInput,
+	UpdateSavedSearchInput,
 	UpdateTagInput,
 	UpdateUserInput,
 	UploadDocumentOptions,
@@ -66,6 +74,7 @@ const API_PATHS = {
 	documents: '/v1/document',
 	trash: '/v1/document/trash',
 	tags: '/v1/tags',
+	savedSearches: '/v1/saved-searches',
 	login: '/v1/auth/login',
 	developmentLogin: '/v1/auth/development-login',
 	refresh: '/v1/auth/refresh',
@@ -234,8 +243,20 @@ export class ArcivoApi {
 		});
 	}
 
-	getDocuments(): Promise<Document[]> {
-		return this.request(documentsResponseSchema, API_PATHS.documents);
+	/** One page of the documents that match all conditions of the filter. */
+	getDocumentPage(
+		filter: DocumentFilter,
+		{ cursor, limit }: DocumentPageOptions = {}
+	): Promise<DocumentPage> {
+		const params = documentFilterToParams(filter);
+		if (cursor) params.set('cursor', cursor);
+		if (limit) params.set('limit', String(limit));
+		const { timeZone } = new Intl.DateTimeFormat().resolvedOptions();
+		if (timeZone) params.set('timeZone', timeZone);
+		return this.request(
+			documentPageResponseSchema,
+			`${API_PATHS.documents}/filter?${params.toString()}`
+		);
 	}
 
 	getDocument(id: string): Promise<DocumentDetails> {
@@ -285,6 +306,36 @@ export class ArcivoApi {
 	/** Also removes the tag from all documents. */
 	deleteTag(id: string): Promise<void> {
 		return this.requestNoContent(`${API_PATHS.tags}/${encodeURIComponent(id)}`, {
+			method: 'DELETE'
+		});
+	}
+
+	getSavedSearches(): Promise<SavedSearch[]> {
+		return this.request(savedSearchesResponseSchema, API_PATHS.savedSearches);
+	}
+
+	createSavedSearch(input: CreateSavedSearchInput): Promise<SavedSearch> {
+		return this.request(savedSearchResponseSchema, API_PATHS.savedSearches, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(input)
+		});
+	}
+
+	updateSavedSearch(id: string, input: UpdateSavedSearchInput): Promise<SavedSearch> {
+		return this.request(
+			savedSearchResponseSchema,
+			`${API_PATHS.savedSearches}/${encodeURIComponent(id)}`,
+			{
+				method: 'PATCH',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(input)
+			}
+		);
+	}
+
+	deleteSavedSearch(id: string): Promise<void> {
+		return this.requestNoContent(`${API_PATHS.savedSearches}/${encodeURIComponent(id)}`, {
 			method: 'DELETE'
 		});
 	}

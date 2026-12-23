@@ -10,6 +10,7 @@ import { LoggingModule } from 'logging/logging.module';
 import { StorageModule } from 'storage/storage.module';
 import { TagModule } from 'tag/tag.module';
 import { DocumentController } from './document.controller';
+import { DocumentFilterRepository } from './document-filter.repository';
 import { DocumentRepository } from './document.repository';
 import { DocumentService } from './document.service';
 import { DocumentUploadInterceptor } from './interceptors/document-upload.interceptor';
@@ -23,6 +24,7 @@ import { TrashService } from './trash.service';
     DocumentService,
     TrashService,
     DocumentRepository,
+    DocumentFilterRepository,
     DocumentUploadInterceptor,
     FileHashService,
     GotenbergProcessor,

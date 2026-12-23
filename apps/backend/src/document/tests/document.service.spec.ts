@@ -2,6 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { JobService } from 'jobs/job.service';
 import { LoggingService } from 'logging/logging.service';
 import { StorageService } from 'storage/storage.service';
+import { DocumentFilterRepository } from '../document-filter.repository';
 import { DocumentRepository, type DocumentWithTags } from '../document.repository';
 import { DocumentService } from '../document.service';
 import { TagService } from 'tag/tag.service';
@@ -13,10 +14,16 @@ describe(DocumentService.name, () => {
   let service: DocumentService;
   let updateMetadataForOwner: jest.MockedFunction<DocumentRepository['updateMetadataForOwner']>;
   let findByIdForOwner: jest.MockedFunction<DocumentRepository['findByIdForOwner']>;
-  let search: jest.MockedFunction<DocumentRepository['search']>;
   let assertOwned: jest.MockedFunction<TagService['assertOwned']>;
   let findByChecksum: jest.MockedFunction<DocumentRepository['findByChecksum']>;
   let restoreForOwner: jest.MockedFunction<DocumentRepository['restoreForOwner']>;
+
+  const filterRepository = {
+    findPage: jest.fn(),
+    findQuickMatches: jest.fn(),
+    findSummaries: jest.fn(),
+    count: jest.fn(),
+  };
 
   const document: DocumentWithTags = {
     id: '11111111-1111-4111-8111-111111111111',
@@ -33,22 +40,22 @@ describe(DocumentService.name, () => {
     deletedAt: null,
     title: null,
     documentDate: null,
+    effectiveDate: '2026-08-01',
     notes: null,
     customFields: [],
     tags: [],
   };
 
   beforeEach(() => {
+    for (const mock of Object.values(filterRepository)) mock.mockReset();
     updateMetadataForOwner = jest.fn();
     findByIdForOwner = jest.fn();
-    search = jest.fn();
     assertOwned = jest.fn();
     findByChecksum = jest.fn();
     restoreForOwner = jest.fn();
     const repository = {
       updateMetadataForOwner,
       findByIdForOwner,
-      search,
       findByChecksum,
       restoreForOwner,
     } as unknown as DocumentRepository;
@@ -68,6 +75,7 @@ describe(DocumentService.name, () => {
       loggingService,
       {} as FileHashService,
       { assertOwned } as unknown as TagService,
+      filterRepository as unknown as DocumentFilterRepository,
     );
   });
 
@@ -102,21 +110,83 @@ describe(DocumentService.name, () => {
 
   it.each([
     [true, true, 'both'],
-    [true, null, 'filename'],
+    [true, false, 'filename'],
     [false, true, 'content'],
-    [null, false, 'metadata'],
+    [false, false, 'metadata'],
   ])(
     'tells where a search matches (name: %s, content: %s)',
     async (matchesName, matchesContent, matchType) => {
-      search.mockResolvedValue([{ ...document, matchesName, matchesContent }]);
+      filterRepository.findQuickMatches.mockResolvedValue([document.id]);
+      filterRepository.findSummaries.mockResolvedValue([
+        { ...document, matchesName, matchesContent },
+      ]);
 
       const [result] = await service.searchDocuments(document.ownerId, ' strom ');
 
-      expect(search).toHaveBeenCalledWith(document.ownerId, 'strom');
+      expect(filterRepository.findQuickMatches).toHaveBeenCalledWith(document.ownerId, 'strom', 50);
       expect(result).toMatchObject({ id: document.id, matchType });
       expect(result).not.toHaveProperty('matchesName');
     },
   );
+
+  it('reports a search without results', async () => {
+    filterRepository.findQuickMatches.mockResolvedValue([]);
+
+    await expect(service.searchDocuments(document.ownerId, 'x')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('returns the first page with the total and a cursor', async () => {
+    const other = { ...document, id: '33333333-3333-4333-8333-333333333333' };
+    const found = { ...document, matchesName: false, matchesContent: false };
+    filterRepository.findPage.mockResolvedValue([document.id, other.id]);
+    filterRepository.count.mockResolvedValue(2);
+    filterRepository.findSummaries.mockResolvedValue([found]);
+
+    const page = await service.filterDocuments(document.ownerId, {
+      types: ['pdf'],
+      limit: 1,
+      timeZone: 'UTC',
+    });
+
+    expect(filterRepository.findPage).toHaveBeenCalledWith(
+      document.ownerId,
+      { types: ['pdf'] },
+      { cursor: undefined, limit: 2, timeZone: 'UTC' },
+    );
+    expect(filterRepository.findSummaries).toHaveBeenCalledWith(
+      document.ownerId,
+      [document.id],
+      undefined,
+    );
+    expect(page).toMatchObject({
+      items: [{ id: document.id, matchType: null }],
+      total: 2,
+      nextCursor: document.id,
+    });
+  });
+
+  it('does not count again on the last page', async () => {
+    filterRepository.findPage.mockResolvedValue([document.id]);
+    filterRepository.findSummaries.mockResolvedValue([
+      { ...document, matchesName: true, matchesContent: false },
+    ]);
+
+    const page = await service.filterDocuments(document.ownerId, {
+      q: 'invoice',
+      cursor: document.id,
+      limit: 1,
+      timeZone: 'UTC',
+    });
+
+    expect(filterRepository.count).not.toHaveBeenCalled();
+    expect(page).toMatchObject({
+      items: [{ matchType: 'filename' }],
+      total: null,
+      nextCursor: null,
+    });
+  });
 
   it('rejects an empty metadata update', async () => {
     await expect(service.updateDocument(document.ownerId, document.id, {})).rejects.toBeInstanceOf(

@@ -15,7 +15,7 @@
 		let active = true;
 
 		if (!documentId) {
-			void goto(resolve('/documents/'), { replaceState: true });
+			void goto(resolve('/documents/') + page.url.search, { replaceState: true });
 			return;
 		}
 
@@ -31,7 +31,7 @@
 				}
 			})
 			.catch(() => {
-				if (active) void goto(resolve('/documents/'), { replaceState: true });
+				if (active) void goto(resolve('/documents/') + page.url.search, { replaceState: true });
 			})
 			.finally(() => {
 				if (active) loading = false;

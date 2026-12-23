@@ -20,7 +20,8 @@
 
 	async function openUpload() {
 		uploadOpen.set(true);
-		if (page.url.pathname !== '/') {
+		// A filtered list stays as it is.
+		if (!['/', '/documents/'].includes(page.url.pathname)) {
 			await goto(resolve('/'));
 		}
 	}

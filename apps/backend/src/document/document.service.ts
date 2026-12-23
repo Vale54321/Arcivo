@@ -7,6 +7,8 @@ import { BaseService } from 'logging/base.service';
 import { LoggingService } from 'logging/logging.service';
 import {
   type DocumentMatchType,
+  type DocumentPageQuery,
+  type DocumentPageResponse,
   type DocumentResponse,
   type DocumentSearchResultResponse,
   type DocumentSummaryResponse,
@@ -17,12 +19,16 @@ import {
 import { FileHashService } from './services/file-hash.service';
 import { getMimeType } from './utils/file-type';
 import { DocumentRepository, type DocumentWithTags } from './document.repository';
+import { DocumentFilterRepository, type FilteredDocument } from './document-filter.repository';
 import { toSummaryResponse } from './utils/document-response';
 import { StorageService } from 'storage/storage.service';
 import { StorageBucket } from 'storage/storage.interface';
 import { basename, extname } from 'node:path';
 import { JobService } from 'jobs/job.service';
 import { TagService } from 'tag/tag.service';
+
+/** More than anyone reads in the search dialog. The document list shows all matches. */
+const MAX_SEARCH_RESULTS = 50;
 
 @Injectable()
 export class DocumentService extends BaseService {
@@ -33,6 +39,7 @@ export class DocumentService extends BaseService {
     loggingService: LoggingService,
     private readonly fileHashService: FileHashService,
     private readonly tagService: TagService,
+    private readonly filterRepository: DocumentFilterRepository,
   ) {
     super(loggingService);
   }
@@ -238,24 +245,51 @@ export class DocumentService extends BaseService {
     }
   }
 
+  /** A quick search for suggestions. Matches in the title or filename come first. */
   async searchDocuments(ownerId: string, query: string): Promise<DocumentSearchResultResponse[]> {
     const term = query.trim();
-    this.logger.log(`Searching documents for: "${query}"`);
+    this.logger.log(`Searching documents for: "${term}"`);
 
-    const docs = await this.documentRepository.search(ownerId, term);
+    const ids = await this.filterRepository.findQuickMatches(ownerId, term, MAX_SEARCH_RESULTS);
+    if (ids.length === 0) throw new NotFoundException(`No documents found for: "${term}"`);
 
-    if (docs.length === 0) {
-      throw new NotFoundException(`No documents found for: "${term}"`);
-    }
+    const documents = await this.filterRepository.findSummaries(ownerId, ids, term);
+    return documents.map((document) => this.toSearchResult(document));
+  }
 
-    return docs.map(({ matchesName, matchesContent, ...doc }) => {
-      let matchType: DocumentMatchType = 'metadata';
-      if (matchesName && matchesContent) matchType = 'both';
-      else if (matchesName) matchType = 'filename';
-      else if (matchesContent) matchType = 'content';
+  async filterDocuments(
+    ownerId: string,
+    { cursor, limit, timeZone, ...filter }: DocumentPageQuery,
+  ): Promise<DocumentPageResponse> {
+    const [ids, total] = await Promise.all([
+      // One more than needed shows whether there is another page.
+      this.filterRepository.findPage(ownerId, filter, { cursor, limit: limit + 1, timeZone }),
+      cursor ? null : this.filterRepository.count(ownerId, filter, timeZone),
+    ]);
+    const pageIds = ids.slice(0, limit);
+    const documents = await this.filterRepository.findSummaries(ownerId, pageIds, filter.q);
 
-      return { ...toSummaryResponse(doc), matchType };
-    });
+    return {
+      items: documents.map((document) => {
+        const result = this.toSearchResult(document);
+        return filter.q ? result : { ...result, matchType: null };
+      }),
+      total,
+      nextCursor: ids.length > limit ? (pageIds.at(-1) ?? null) : null,
+    };
+  }
+
+  private toSearchResult({
+    matchesName,
+    matchesContent,
+    ...document
+  }: FilteredDocument): DocumentSearchResultResponse {
+    let matchType: DocumentMatchType = 'metadata';
+    if (matchesName && matchesContent) matchType = 'both';
+    else if (matchesName) matchType = 'filename';
+    else if (matchesContent) matchType = 'content';
+
+    return { ...toSummaryResponse(document), matchType };
   }
 
   private async ensureFileExists(filePath: string, message: string): Promise<void> {

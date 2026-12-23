@@ -86,6 +86,72 @@ test('document metadata is normalized and validated', () => {
   );
 });
 
+test('document filters survive the way through a URL', () => {
+  const filter = {
+    q: 'Strom & Gas, 100%',
+    types: ['pdf', 'word'],
+    extensions: ['.pdf'],
+    tags: [id],
+    tagMode: 'any',
+    dateFrom: '2026-01-01',
+    minSize: 0,
+    state: 'ready',
+    sort: 'title-asc',
+  };
+  const url = contracts.documentFilterToParams(filter).toString();
+  assert.deepEqual(contracts.documentFilterFromParams(new URLSearchParams(url)), filter);
+  assert.equal(contracts.documentFilterToParams({ sort: 'date-desc' }).toString(), '');
+  assert.deepEqual(
+    contracts.documentFilterFromParams(new URLSearchParams('untagged=true&foo=bar')),
+    { untagged: true },
+  );
+});
+
+test('invalid filters are ignored in links but rejected by the API', () => {
+  const invalid = {
+    q: ' ',
+    types: 'pdf,image',
+    extensions: 'pdf',
+    tags: 'steuer',
+    untagged: 'no',
+    dateTo: '2026-02-30',
+    minSize: '-1',
+    maxSize: '1e3',
+    sort: 'name',
+  };
+  assert.deepEqual(contracts.documentFilterFromParams(new URLSearchParams(invalid)), {});
+  for (const [key, value] of Object.entries({
+    ...invalid,
+    limit: '1000',
+    cursor: '1',
+    timeZone: 'Mars/Phobos',
+    foo: 'bar',
+  })) {
+    assert.equal(
+      contracts.documentPageQuerySchema.safeParse({ [key]: value }).success,
+      false,
+      `${key}=${value}`,
+    );
+  }
+  assert.equal(contracts.documentPageQuerySchema.safeParse({ timeZone: '+01:00' }).success, false);
+  assert.deepEqual(
+    contracts.documentPageQuerySchema.parse({ types: 'pdf,pdf', timeZone: 'Europe/Berlin' }),
+    { types: ['pdf'], limit: 60, timeZone: 'Europe/Berlin' },
+  );
+});
+
+test('saved searches need a name and a filter', () => {
+  const schema = contracts.createSavedSearchRequestSchema;
+  assert.deepEqual(schema.parse({ name: ' Steuer ', filter: { q: 'Beleg' } }), {
+    name: 'Steuer',
+    filter: { q: 'Beleg' },
+    pinned: false,
+  });
+  assert.equal(schema.safeParse({ name: 'Steuer', filter: {} }).success, false);
+  assert.equal(schema.safeParse({ name: 'Steuer', filter: { foo: 1 } }).success, false);
+  assert.equal(schema.safeParse({ name: ' ', filter: { q: 'Beleg' } }).success, false);
+});
+
 test('trashed documents may have no purge date', () => {
   const trashed = {
     id,

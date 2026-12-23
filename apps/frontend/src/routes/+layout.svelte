@@ -8,8 +8,10 @@
 	import SideNav from '$lib/components/SideNav.svelte';
 	import DocumentViewer from '$lib/components/documents/DocumentViewer.svelte';
 	import { api, type DocumentDetails } from '$lib/api';
-	import { documentViewer, savedDocument } from '$lib/stores';
+	import { documentViewer } from '$lib/stores';
 	import { updateRecentDocument } from '$lib/state/recent-documents';
+	import { documentList } from '$lib/state/document-list.svelte';
+	import { savedSearches } from '$lib/state/saved-searches.svelte';
 	import { tagsState } from '$lib/state/tags.svelte';
 	import { setSidebarContext } from '$lib/state/sidebar.svelte';
 	import { setThemeContext } from '$lib/state/theme.svelte';
@@ -34,9 +36,13 @@
 		if (!isLoggedIn) {
 			clearCurrentUser();
 			tagsState.reset();
-			savedDocument.set(null);
+			savedSearches.reset();
+			documentList.reset();
 			return;
 		}
+
+		// The navigation shows the pinned searches. Without them it still works.
+		void savedSearches.load().catch(() => undefined);
 
 		void api.getCurrentUser().then(setCurrentUser).catch(clearCurrentUser);
 	});
@@ -59,7 +65,7 @@
 	function closeDocumentViewer() {
 		documentViewer.set(null);
 		if (page.url.pathname.startsWith('/documents/')) {
-			void goto(resolve('/documents/'), { replaceState: true });
+			void goto(resolve('/documents/') + page.url.search, { replaceState: true });
 		}
 	}
 
@@ -67,7 +73,7 @@
 		documentViewer.update((request) =>
 			request?.doc.id === doc.id ? { ...request, doc } : request
 		);
-		savedDocument.set(doc);
+		documentList.update(doc);
 		updateRecentDocument(doc);
 	}
 

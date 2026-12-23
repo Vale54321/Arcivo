@@ -1,8 +1,23 @@
 <script lang="ts">
 	import { getSidebarContext } from '$lib/state/sidebar.svelte';
-	import { Files, FolderOpen, Settings, Tag, Trash2, X, type LucideIcon } from '@lucide/svelte';
+	import {
+		Bookmark,
+		Files,
+		FolderOpen,
+		Settings,
+		Tag,
+		Trash2,
+		X,
+		type LucideIcon
+	} from '@lucide/svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import {
+		documentsHref,
+		filterFromUrl,
+		isSameFilter
+	} from '$lib/components/filters/document-filter';
+	import { savedSearches } from '$lib/state/saved-searches.svelte';
 	import { currentUser } from '$lib/state/current-user';
 	import { ArcivoLogo, Button, NavItem } from '@arcivo/ui-components';
 
@@ -45,9 +60,22 @@
 	const accountIsActive = $derived(page.url.pathname.startsWith('/account'));
 	const settingsIsActive = $derived(page.url.pathname.startsWith('/settings'));
 
+	const activeSearch = $derived.by(() => {
+		if (!isActivePath('/documents/')) return undefined;
+		const filter = filterFromUrl(page.url);
+		return savedSearches.pinned.find((search) => isSameFilter(search.filter, filter));
+	});
+
+	function isActivePath(path: string): boolean {
+		// The start page shows the documents as well.
+		if (path === '/documents/' && page.url.pathname === '/') return true;
+		return page.url.pathname.startsWith(path);
+	}
+
 	function isActive(href?: string, soon = false): boolean {
 		if (soon || !href) return false;
-		return href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
+		if (href === '/documents/' && activeSearch) return false;
+		return href === '/' ? page.url.pathname === '/' : isActivePath(href);
 	}
 </script>
 
@@ -82,7 +110,7 @@
 		</Button>
 	</div>
 
-	<ul class="flex flex-1 flex-col gap-0.5 px-2">
+	<ul class="flex shrink-0 flex-col gap-0.5 px-2">
 		{#each navItems as item (item.name)}
 			{@const Icon = item.icon}
 			<li>
@@ -102,7 +130,36 @@
 		{/each}
 	</ul>
 
-	<ul class="flex flex-col gap-0.5 border-t border-neutral-200 px-2 pt-4 dark:border-neutral-800">
+	{#if savedSearches.pinned.length > 0}
+		<section aria-labelledby="pinned-searches" class="mt-6 flex min-h-0 flex-col">
+			<h2
+				id="pinned-searches"
+				class="px-5 pb-1.5 text-xs font-medium text-neutral-400 dark:text-neutral-500"
+			>
+				Gespeicherte Suchen
+			</h2>
+			<ul class="flex flex-col gap-0.5 overflow-y-auto px-2 pb-2">
+				{#each savedSearches.pinned as search (search.id)}
+					<!-- On small screens the navigation covers the results. -->
+					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+					<li onclick={() => sidebar.close()}>
+						<NavItem
+							label={search.name}
+							href={documentsHref(search.filter)}
+							active={search.id === activeSearch?.id}
+							title={search.name}
+						>
+							{#snippet leading()}<Bookmark size={18} />{/snippet}
+						</NavItem>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	<ul
+		class="mt-auto flex shrink-0 flex-col gap-0.5 border-t border-neutral-200 px-2 pt-4 dark:border-neutral-800"
+	>
 		<li>
 			<NavItem label="Einstellungen" href={resolve('/settings')} active={settingsIsActive}>
 				{#snippet leading()}

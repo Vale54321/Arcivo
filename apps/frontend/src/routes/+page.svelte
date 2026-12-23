@@ -1,14 +1,22 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { onMount } from 'svelte';
-	import { api, ApiError, type Document, type DocumentDetails, type SearchResult } from '$lib/api';
-	import { documentViewer, savedDocument, uploadOpen, searchQuery } from '$lib/stores';
+	import { onMount, untrack } from 'svelte';
+	import { page } from '$app/state';
+	import { DEFAULT_DOCUMENT_SORT, documentFilterToParams } from '@arcivo/api-contracts';
+	import {
+		api,
+		ApiError,
+		type Document,
+		type DocumentDetails,
+		type DocumentFilter,
+		type DocumentTag
+	} from '$lib/api';
+	import { documentViewer, uploadOpen } from '$lib/stores';
 	import { events } from '$lib/events';
-	import { getAccessToken } from '$lib/auth';
+	import { accessToken, getAccessToken } from '$lib/auth';
 	import { Button } from '@arcivo/ui-components';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
-	import ActiveSearchBanner from '$lib/components/documents/ActiveSearchBanner.svelte';
 	import DocumentContextMenu from '$lib/components/documents/DocumentContextMenu.svelte';
 	import DocumentInfoModal from '$lib/components/documents/DocumentInfoModal.svelte';
 	import DocumentsGrid from '$lib/components/documents/DocumentsGrid.svelte';
@@ -17,6 +25,14 @@
 	import DragDropOverlay from '$lib/components/documents/DragDropOverlay.svelte';
 	import UploadToastPanel from '$lib/components/documents/UploadToastPanel.svelte';
 	import { loadSavedDocument } from '$lib/components/documents/metadata-autosave.svelte';
+	import FilterBar from '$lib/components/filters/FilterBar.svelte';
+	import {
+		describeFilter,
+		filterFromUrl,
+		isSameFilter
+	} from '$lib/components/filters/document-filter';
+	import { documentList } from '$lib/state/document-list.svelte';
+	import { tagsState } from '$lib/state/tags.svelte';
 	import { updateRecentDocument } from '$lib/state/recent-documents';
 	import {
 		archiveFilename,
@@ -32,22 +48,13 @@
 	type UploadMessage = { id: number; msg: string; type: 'success' | 'error' | 'info' };
 
 	let fileInput = $state<HTMLInputElement | null>(null);
-	let docs = $state<Document[]>([]);
-	let loading = $state(true);
 	let pendingFile = $state<string | null>(null);
 	let checksumming = $state(false);
 	let uploadProgress = $state(0);
 	let uploadResults = $state<UploadMessage[]>([]);
 	let lastUploadMessageId = 0;
-	let loadFailed = $state(false);
-	let searchError = $state('');
 	let actionError = $state('');
-	// Answers can arrive in a different order. Only the latest search counts.
-	let latestSearch = 0;
 	let dragOver = $state(false);
-	let activeSearch = $state('');
-	let searchResults = $state<SearchResult[]>([]);
-	let searchLoading = $state(false);
 	let viewMode = $state<'list' | 'grid'>(
 		(typeof localStorage !== 'undefined'
 			? (localStorage.getItem('arcivo:viewMode') as 'list' | 'grid')
@@ -61,17 +68,25 @@
 	let infoLoading = $state(false);
 	let thumbnailStates = $state<Record<string, 'pending' | 'failed'>>({});
 
-	let displayDocs = $derived(activeSearch ? searchResults : docs);
-	let listError = $derived.by(() => {
-		if (activeSearch) return searchError;
-		if (!loadFailed) return '';
-		return docs.length > 0
-			? 'Die Dokumente konnten nicht aktualisiert werden.'
-			: 'Die Dokumente konnten nicht geladen werden.';
-	});
+	// The URL holds the filter, so that reloading, going back and sharing a link work.
+	// A new filter is assigned at once, because the URL follows a moment later.
+	let filter = $derived(filterFromUrl(page.url));
+	let filterKey = $derived(documentFilterToParams(filter).toString());
+	let filtered = $derived(describeFilter(filter, []).length > 0);
+	let resultLabel = $derived(
+		filtered
+			? `${documentList.total} Ergebnis${documentList.total === 1 ? '' : 'se'}`
+			: `${documentList.total} Dokument${documentList.total === 1 ? '' : 'e'}`
+	);
+	let showSkeleton = $derived(documentList.loading && documentList.docs.length === 0);
+
+	// Stays the same when the access token is renewed.
+	let isLoggedIn = $derived(Boolean($accessToken));
 
 	$effect(() => {
-		if ($searchQuery) runSearch($searchQuery);
+		void filterKey;
+		// A document that opens keeps the filter in its URL, but the list goes away.
+		if (isLoggedIn && isListRoute()) untrack(() => void documentList.show(filter));
 	});
 
 	$effect(() => {
@@ -86,12 +101,12 @@
 			void goto(resolve('/login'), { replaceState: true });
 			return;
 		}
-		void loadDocuments();
+		// The filter shows the names of the tags.
+		void tagsState.load().catch((error) => console.error('Tags nicht geladen:', error));
 
 		const unsubscribeGenerated = events.on('document.thumbnail.generated', ({ documentId }) => {
 			clearThumbnailState(documentId);
-			docs = markThumbnailReady(docs, documentId);
-			searchResults = markThumbnailReady(searchResults, documentId);
+			documentList.markThumbnailReady(documentId);
 			if (infoDoc?.id === documentId) {
 				infoDoc = { ...infoDoc, hasThumbnail: true };
 			}
@@ -100,13 +115,7 @@
 			thumbnailStates = { ...thumbnailStates, [documentId]: 'failed' };
 		});
 
-		// When the viewer closes, its last change may still be on the way.
-		const unsubscribeSaved = savedDocument.subscribe((saved) => {
-			if (saved) showSavedDocument(saved);
-		});
-
 		return () => {
-			unsubscribeSaved();
 			unsubscribeGenerated();
 			unsubscribeFailed();
 		};
@@ -118,44 +127,26 @@
 		thumbnailStates = nextStates;
 	}
 
-	function markThumbnailReady<T extends Document>(documents: T[], documentId: string): T[] {
-		return documents.map((document) =>
-			document.id === documentId ? { ...document, hasThumbnail: true } : document
-		);
+	function isListRoute(): boolean {
+		return ['/', '/documents/'].includes(page.url.pathname);
 	}
 
-	async function runSearch(query: string) {
-		const search = ++latestSearch;
-		activeSearch = query;
-		searchLoading = true;
-		searchError = '';
-		try {
-			const found = await api.searchDocuments(query);
-			if (search === latestSearch) searchResults = found;
-		} catch (error) {
-			if (search !== latestSearch) return;
-			searchResults = [];
-			// The server answers a search without results with 404.
-			if (!(error instanceof ApiError && error.status === 404)) {
-				searchError = 'Die Suche ist derzeit nicht verfügbar.';
-			}
-		} finally {
-			if (search === latestSearch) searchLoading = false;
-		}
+	function setFilter(next: DocumentFilter, { replace = false } = {}) {
+		// With a single tag there is nothing to choose between.
+		if (!next.tags || next.tags.length < 2) next = { ...next, tagMode: undefined };
+		if (isSameFilter(next, filter)) return;
+		filter = next;
+		const params = documentFilterToParams(next).toString();
+		void goto(resolve(page.url.pathname as '/') + (params ? `?${params}` : ''), {
+			replaceState: replace,
+			keepFocus: true,
+			noScroll: true
+		});
 	}
 
-	function retry() {
-		if (activeSearch) void runSearch(activeSearch);
-		else void loadDocuments(docs.length === 0);
-	}
-
-	function clearSearch() {
-		latestSearch += 1;
-		searchLoading = false;
-		searchError = '';
-		activeSearch = '';
-		searchResults = [];
-		searchQuery.set('');
+	function addTag({ id }: DocumentTag) {
+		if (filter.tags?.includes(id)) return;
+		setFilter({ ...filter, tags: [...(filter.tags ?? []), id], untagged: undefined });
 	}
 
 	function setViewMode(mode: 'list' | 'grid') {
@@ -184,22 +175,6 @@
 		if (files?.length) uploadFiles(files);
 	}
 
-	async function loadDocuments(showSkeleton = true) {
-		if (showSkeleton) {
-			loading = true;
-			loadFailed = false;
-		}
-		try {
-			docs = await api.getDocuments();
-			loadFailed = false;
-		} catch (error) {
-			loadFailed = true;
-			console.error('Fehler beim Laden:', error);
-		} finally {
-			if (showSkeleton) loading = false;
-		}
-	}
-
 	function saveBlob(blob: Blob, filename: string) {
 		const anchor = document.createElement('a');
 		anchor.href = URL.createObjectURL(blob);
@@ -209,9 +184,12 @@
 	}
 
 	function openArchive(doc: Document) {
-		documentViewer.set({ doc });
+		const match = documentList.docs.find(({ id }) => id === doc.id)?.matchType;
+		// Shows where the text is in the document.
+		const inContent = match === 'content' || match === 'both';
+		documentViewer.set({ doc, searchQuery: inContent ? filter.q : undefined });
 		if (window.location.pathname !== `/documents/${encodeURIComponent(doc.id)}/`) {
-			void goto(resolve(`/documents/${encodeURIComponent(doc.id)}/`));
+			void goto(resolve(`/documents/${encodeURIComponent(doc.id)}/`) + page.url.search);
 		}
 	}
 
@@ -253,8 +231,7 @@
 		deleteLoading = true;
 		try {
 			await api.deleteDocument(doc.id);
-			docs = docs.filter(({ id }) => id !== doc.id);
-			if (activeSearch) searchResults = searchResults.filter(({ id }) => id !== doc.id);
+			documentList.remove(doc.id);
 		} catch (error) {
 			actionError = `„${displayTitle(doc)}“ konnte nicht in den Papierkorb verschoben werden.`;
 			console.error('Löschen fehlgeschlagen:', error);
@@ -305,14 +282,12 @@
 					uploadProgress = percent;
 				}
 			});
-			const reload = loadDocuments(false);
+			void documentList.reload();
 			if (result.status === 'duplicate') {
 				addUploadMessage(`"${file.name}" existiert bereits.`, 'info');
 			} else if (result.status === 'restored') {
 				// The document keeps its old name, which can differ from the uploaded file.
-				await reload;
-				const restored = docs.find((doc) => doc.id === result.id);
-				const name = restored ? displayTitle(restored) : file.name;
+				const name = await api.getDocument(result.id).then(displayTitle, () => file.name);
 				addUploadMessage(`"${name}" wurde aus dem Papierkorb wiederhergestellt.`, 'success');
 			} else {
 				thumbnailStates = { ...thumbnailStates, [result.id]: 'pending' };
@@ -372,15 +347,8 @@
 	function onDocumentSaved(saved: DocumentDetails) {
 		// The last change is saved when the dialog closes, so it may be gone already.
 		if (infoDoc?.id === saved.id) infoDoc = saved;
-		showSavedDocument(saved);
+		documentList.update(saved);
 		updateRecentDocument(saved);
-	}
-
-	function showSavedDocument(saved: DocumentDetails) {
-		docs = docs.map((doc) => (doc.id === saved.id ? saved : doc));
-		searchResults = searchResults.map((doc) =>
-			doc.id === saved.id ? { ...saved, matchType: doc.matchType } : doc
-		);
 	}
 
 	/** Errors stay until they are closed, everything else disappears by itself. */
@@ -409,16 +377,31 @@
 />
 
 <DocumentsPageHeader
-	{activeSearch}
-	documentCount={loadFailed && docs.length === 0 ? undefined : docs.length}
-	resultCount={searchError ? undefined : searchResults.length}
+	description={documentList.failed && documentList.docs.length === 0
+		? undefined
+		: filtered
+			? resultLabel
+			: `${resultLabel} gespeichert`}
 	{viewMode}
 	onSetViewMode={setViewMode}
 />
 
 <input type="file" multiple bind:this={fileInput} onchange={onFileChange} class="sr-only" />
 
-<ActiveSearchBanner {activeSearch} {searchLoading} onClear={clearSearch} />
+<FilterBar {filter} {resultLabel} loading={documentList.loading} onChange={setFilter} />
+
+{#if documentList.failed}
+	<div
+		class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+	>
+		<p role="alert">
+			{documentList.docs.length > 0
+				? 'Die Dokumente konnten nicht aktualisiert werden.'
+				: 'Die Dokumente konnten nicht geladen werden.'}
+		</p>
+		<Button size="sm" onclick={() => void documentList.show(filter)}>Erneut versuchen</Button>
+	</div>
+{/if}
 
 {#if actionError}
 	<p
@@ -429,13 +412,6 @@
 	</p>
 {/if}
 
-{#if listError}
-	<div class="mb-4 flex flex-col items-center gap-4 py-8 text-sm text-neutral-500">
-		<p role="alert">{listError}</p>
-		<Button onclick={retry}>Erneut versuchen</Button>
-	</div>
-{/if}
-
 <svelte:window
 	ondragenter={onPageDragEnter}
 	ondragleave={onPageDragLeave}
@@ -443,21 +419,31 @@
 	ondrop={onPageDrop}
 />
 
-<div class="flex min-h-0 flex-col {viewMode === 'list' ? 'flex-1' : ''}">
+<!-- The old documents stay until the new ones are here, so that nothing flickers. -->
+<div
+	class="flex min-h-0 flex-col transition-opacity delay-150 {viewMode === 'list'
+		? 'flex-1'
+		: ''} {documentList.loading && !showSkeleton ? 'opacity-50' : ''} {documentList.failed &&
+	documentList.docs.length === 0
+		? 'hidden'
+		: ''}"
+	aria-busy={documentList.loading}
+>
 	<DragDropOverlay
 		visible={dragOver}
 		onFilesDropped={uploadFiles}
 		onClose={() => (dragOver = false)}
 	/>
 
-	{#if listError && displayDocs.length === 0 && !loading}
-		<!-- The message above takes the place of the empty list. -->
-	{:else if viewMode === 'list'}
+	{#if viewMode === 'list'}
 		<DocumentsList
-			docs={displayDocs}
-			{loading}
-			{activeSearch}
+			docs={documentList.docs}
+			loading={showSkeleton}
+			{filtered}
 			{mimeIcon}
+			sort={filter.sort ?? DEFAULT_DOCUMENT_SORT}
+			onSort={(sort) =>
+				setFilter({ ...filter, sort: sort === DEFAULT_DOCUMENT_SORT ? undefined : sort })}
 			{mimeLabel}
 			{formatSize}
 			thumbnailStatus={(id) => thumbnailStates[id] ?? null}
@@ -466,12 +452,14 @@
 			onDownloadArchive={downloadArchive}
 			onDownloadOriginal={downloadOriginal}
 			onDelete={promptDelete}
+			onSelectTag={addTag}
+			onClearFilter={() => setFilter({ sort: filter.sort })}
 		/>
 	{:else}
 		<DocumentsGrid
-			docs={displayDocs}
-			{loading}
-			{activeSearch}
+			docs={documentList.docs}
+			loading={showSkeleton}
+			{filtered}
 			{mimeIcon}
 			{formatSize}
 			{truncateFilename}
@@ -481,6 +469,8 @@
 			onDownloadArchive={downloadArchive}
 			onDownloadOriginal={downloadOriginal}
 			onDelete={promptDelete}
+			onSelectTag={addTag}
+			onClearFilter={() => setFilter({ sort: filter.sort })}
 		/>
 	{/if}
 </div>
