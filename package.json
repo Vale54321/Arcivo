@@ -15,7 +15,8 @@
     "lint:fix": "nx run-many -t lint:fix --outputStyle=stream",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
-    "test": "nx run-many -t test --outputStyle=stream"
+    "test": "nx run-many -t test --outputStyle=stream",
+    "e2e": "npm run e2e --workspace e2e --"
   },
   "dependencies": {},
   "devDependencies": {

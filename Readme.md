@@ -117,6 +117,40 @@ Stop the supporting containers with:
 docker compose down
 ```
 
+## End-to-end tests
+
+The tests in `apps/e2e` use Arcivo like a person would: in Chromium, Firefox and
+WebKit (the engine behind Safari), and with the screen size and touch input of
+an iPhone and an Android phone. They run against the production image with real
+PostgreSQL, Valkey and Gotenberg. Docker, Node.js and `npm ci` in the project
+root are all you need:
+
+```sh
+npm run e2e                                  # everything
+npm run e2e -- login.spec.ts --project=webkit  # one file in one browser
+```
+
+The stack from `compose.test.yml` publishes no ports and is removed afterwards,
+so it does not touch your development environment. Results are in
+`apps/e2e/artifacts`:
+
+- `screenshots`: pictures of the app, also after a successful run
+- `report/index.html`: the test report, with traces of failed tests. Open it
+  with `npx playwright show-report apps/e2e/artifacts/report`.
+- `services.log`: output of the backend and the other services
+
+In Forgejo, every pull request runs these tests. The run page offers
+`e2e-screenshots` for download, and `e2e-report` if something failed. To add a
+picture, call `takeScreenshot(page, 'name')` in a test.
+
+The document tests upload the files in `apps/e2e/fixtures` and wait for the real
+conversion. Each of them creates its own user, so they can run at the same time.
+Tests of the conversion itself run in Chromium only, because it happens on the
+server.
+
+**When a pull request changes the UI, add a few of these screenshots to it as a
+comment.** If no test shows the changed page yet, add a `takeScreenshot` call.
+
 ## Production Compose example
 
 The production backend image is built from `apps/backend/Dockerfile`. Its
