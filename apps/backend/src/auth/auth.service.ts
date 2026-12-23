@@ -6,6 +6,7 @@ import { UserService } from 'user/user.service';
 import { PasswordService } from 'user/password.service';
 import type { AccessTokenResponse, LoginRequest } from '@arcivo/api-contracts';
 import { JwtPayload } from './interfaces/jwt-payload.interface';
+import { LoginRateLimiterService } from './login-rate-limiter.service';
 
 const DUMMY_PASSWORD_HASH =
   '$argon2id$v=19$m=65536,p=4,t=3$/nCF7yxUaMMlTjcEon0smA$wtS04jbhulPEGPH8uMeXSyA2mAdH9R6NC8mgoYfB/SM';
@@ -18,9 +19,22 @@ export class AuthService {
     private readonly userService: UserService,
     private readonly passwordService: PasswordService,
     private readonly configService: ConfigService,
+    private readonly loginRateLimiter: LoginRateLimiterService,
   ) {}
 
-  async login(dto: LoginRequest): Promise<AccessTokenResponse> {
+  async login(dto: LoginRequest, clientIp: string): Promise<AccessTokenResponse> {
+    const attempt = await this.loginRateLimiter.reserve(dto.email, clientIp);
+    try {
+      const response = await this.verifyCredentials(dto);
+      await this.loginRateLimiter.succeed(attempt);
+      return response;
+    } catch (error) {
+      if (!(error instanceof UnauthorizedException)) await this.loginRateLimiter.cancel(attempt);
+      throw error;
+    }
+  }
+
+  private async verifyCredentials(dto: LoginRequest): Promise<AccessTokenResponse> {
     const user = await this.userService.findByEmailForAuthentication(dto.email);
     const isPasswordValid = await this.passwordService.verify(
       user?.passwordHash ?? DUMMY_PASSWORD_HASH,

@@ -29,7 +29,7 @@
     },
     "test": {
       "cache": true,
-      "inputs": ["default", "^production"],
+      "inputs": ["default", "^production", { "env": "CI" }, { "env": "TEST_REDIS_PORT" }],
       "outputs": ["{projectRoot}/coverage"]
     },
     "test:database": {
