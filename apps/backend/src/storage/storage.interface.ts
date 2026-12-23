@@ -27,7 +27,8 @@ export interface IStorageService {
   ): Promise<string>;
 
   /**
-   * Deletes a file from the specified storage bucket.
+   * Deletes a file from the specified storage bucket. A file that is already
+   * gone is fine, everything else is an error.
    */
   deleteFromBucket(documentId: string, extension: string, bucket: StorageBucket): Promise<void>;
 

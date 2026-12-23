@@ -33,6 +33,7 @@ const pdfa = Buffer.from('archive pdf');
 
 describe(GotenbergProcessor.name, () => {
   const findById = jest.fn();
+  const existsAfterPendingDeletion = jest.fn();
   const addThumbnailJob = jest.fn();
   const addTextExtractionJob = jest.fn();
   const publish = jest.fn();
@@ -71,6 +72,7 @@ describe(GotenbergProcessor.name, () => {
     jest
       .mocked(MarkdownConverter)
       .mockImplementation(() => ({ convert: convertMarkdown }) as never);
+    existsAfterPendingDeletion.mockResolvedValue(true);
     convertHtml.mockResolvedValue(pdf);
     convertPdf.mockResolvedValue(pdfa);
     convertOffice.mockResolvedValue(pdfa);
@@ -78,7 +80,7 @@ describe(GotenbergProcessor.name, () => {
     root = await mkdtemp(join(tmpdir(), 'arcivo-gotenberg-'));
     storage = new StorageService({ getOrThrow: () => root } as unknown as ConfigService);
     processor = new GotenbergProcessor(
-      { findById } as unknown as DocumentRepository,
+      { findById, existsAfterPendingDeletion } as unknown as DocumentRepository,
       storage,
       { addThumbnailJob, addTextExtractionJob } as unknown as JobService,
       { publish } as unknown as EventService,
@@ -180,6 +182,22 @@ describe(GotenbergProcessor.name, () => {
     ]);
     expect(addThumbnailJob).not.toHaveBeenCalled();
     expect(addTextExtractionJob).not.toHaveBeenCalled();
+  });
+
+  it('leaves no archive behind when the document is deleted in the meantime', async () => {
+    useDocument('letter.docx');
+    existsAfterPendingDeletion.mockImplementation(async () => {
+      // The check is only reliable after the file was written.
+      await expect(readArchive()).resolves.toEqual(pdfa);
+      return false;
+    });
+
+    await processor.process(job());
+
+    await expect(readArchive()).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(addThumbnailJob).not.toHaveBeenCalled();
+    expect(addTextExtractionJob).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it('fails for unsupported types and deleted documents', async () => {

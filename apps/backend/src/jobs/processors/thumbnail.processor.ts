@@ -65,7 +65,12 @@ export class ThumbnailProcessor extends WorkerHost {
 
       await sharp(`${pngThumbnail}.png`).webp({ quality: 80 }).toFile(webpThumbnail);
 
-      await this.documentRepository.update(documentId, { hasThumbnail: true });
+      const updated = await this.documentRepository.update(documentId, { hasThumbnail: true });
+      if (!updated) {
+        await this.storageService.deleteFromBucket(documentId, '.webp', StorageBucket.THUMBS);
+        this.logger.log(`Document ${documentId} was deleted while its thumbnail was created`);
+        return;
+      }
       this.eventService.publish(ownerId, APP_EVENTS.DOCUMENT_THUMBNAIL_GENERATED, {
         documentId,
       });
@@ -84,7 +89,10 @@ export class ThumbnailProcessor extends WorkerHost {
       }
       throw thumbnailError;
     } finally {
-      await this.storageService.deleteFromBucket(documentId, '.png', StorageBucket.THUMBS);
+      // Only a temporary file: the storage logs the error, the result stays valid.
+      await this.storageService
+        .deleteFromBucket(documentId, '.png', StorageBucket.THUMBS)
+        .catch(() => undefined);
     }
   }
 }

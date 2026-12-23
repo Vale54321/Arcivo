@@ -57,6 +57,11 @@ export class GotenbergProcessor extends WorkerHost {
         '.pdf',
         StorageBucket.ARCHIVE,
       );
+      if (!(await this.documentRepository.existsAfterPendingDeletion(documentId))) {
+        await this.storageService.deleteFromBucket(documentId, '.pdf', StorageBucket.ARCHIVE);
+        this.logger.log(`Document ${documentId} was deleted during the conversion`);
+        return;
+      }
       this.logger.log(`Converted to PDF/A: ${archivePath}`);
 
       await Promise.all([

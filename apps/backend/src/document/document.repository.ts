@@ -42,6 +42,8 @@ const selectTags = (eb: ExpressionBuilder<Database, 'documents'>) =>
     WHERE document_tags.document_id = ${eb.ref('documents.id')}
   )`.as('tags');
 
+type DeleteFiles = (document: Pick<DocumentEntity, 'id' | 'extension'>) => Promise<void>;
+
 @Injectable()
 export class DocumentRepository {
   constructor(@Inject(Kysely) private readonly db: Kysely<Database>) {}
@@ -62,6 +64,24 @@ export class DocumentRepository {
       .selectAll()
       .where('id', '=', id)
       .executeTakeFirst();
+  }
+
+  /**
+   * For jobs that have just written a file. Waits for a permanent deletion that
+   * is still running, because it may have looked for the file too early.
+   */
+  async existsAfterPendingDeletion(id: string): Promise<boolean> {
+    const document = await this.db
+      .selectFrom('documents')
+      .select('id')
+      .where('id', '=', id)
+      .forKeyShare()
+      .executeTakeFirst();
+    return document !== undefined;
+  }
+
+  async deleteById(id: string): Promise<void> {
+    await this.db.deleteFrom('documents').where('id', '=', id).execute();
   }
 
   async findByIdForOwner(id: string, ownerId: string) {
@@ -242,15 +262,22 @@ export class DocumentRepository {
     return result.numUpdatedRows > 0n;
   }
 
-  /** Only deletes documents that are in the trash. */
-  async deleteTrashedForOwner(id: string, ownerId: string) {
-    return await this.db
-      .deleteFrom('documents')
-      .where('id', '=', id)
-      .where('ownerId', '=', ownerId)
-      .where('deletedAt', 'is not', null)
-      .returning(['id', 'extension'])
-      .executeTakeFirst();
+  /**
+   * Only deletes documents that are in the trash. If `deleteFiles` fails, the
+   * document stays there, so that the deletion can be repeated.
+   */
+  async deleteTrashedForOwner(id: string, ownerId: string, deleteFiles: DeleteFiles) {
+    return await this.db.transaction().execute(async (transaction) => {
+      const deleted = await transaction
+        .deleteFrom('documents')
+        .where('id', '=', id)
+        .where('ownerId', '=', ownerId)
+        .where('deletedAt', 'is not', null)
+        .returning(['id', 'extension'])
+        .executeTakeFirst();
+      if (deleted) await deleteFiles(deleted);
+      return deleted;
+    });
   }
 
   async findTrashedIdsForOwner(ownerId: string): Promise<string[]> {
@@ -272,12 +299,17 @@ export class DocumentRepository {
     return documents.map(({ id }) => id);
   }
 
-  async deleteTrashedBefore(id: string, cutoff: Date) {
-    return await this.db
-      .deleteFrom('documents')
-      .where('id', '=', id)
-      .where('deletedAt', '<=', cutoff)
-      .returning(['id', 'extension'])
-      .executeTakeFirst();
+  /** Like `deleteTrashedForOwner`, but for documents whose retention is over. */
+  async deleteTrashedBefore(id: string, cutoff: Date, deleteFiles: DeleteFiles) {
+    return await this.db.transaction().execute(async (transaction) => {
+      const deleted = await transaction
+        .deleteFrom('documents')
+        .where('id', '=', id)
+        .where('deletedAt', '<=', cutoff)
+        .returning(['id', 'extension'])
+        .executeTakeFirst();
+      if (deleted) await deleteFiles(deleted);
+      return deleted;
+    });
   }
 }

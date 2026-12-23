@@ -92,7 +92,9 @@ export class StorageService implements IStorageService {
     try {
       await unlink(filePath);
     } catch (error) {
-      this.logger.warn(`Could not delete file at ${filePath}`, error);
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+      this.logger.error(`Could not delete file at ${filePath}`, error);
+      throw error;
     }
   }
 }
