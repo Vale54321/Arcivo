@@ -13,6 +13,7 @@
 		fitMode,
 		query,
 		pageTextCache,
+		onFit,
 		onError
 	}: {
 		pdfjs: PdfJs;
@@ -23,8 +24,13 @@
 		fitMode: 'height' | 'width' | 'custom';
 		query: string;
 		pageTextCache: Map<number, string>;
+		/** Tells which zoom in percent the page has when it is fitted to the window. */
+		onFit: (zoom: number) => void;
 		onError: (message: string) => void;
 	} = $props();
+
+	// The scale that is shown as 100%.
+	const FULL_SIZE_SCALE = 1.25;
 
 	let canvasElement = $state<HTMLCanvasElement>();
 	let textLayerElement = $state<HTMLDivElement>();
@@ -100,7 +106,8 @@
 					? Math.min(3, Math.max(0.25, (width - 40) / naturalViewport.width))
 					: currentFitMode === 'height'
 						? Math.min(3, Math.max(0.25, (height - 40) / naturalViewport.height))
-						: (currentZoom / 100) * 1.25;
+						: (currentZoom / 100) * FULL_SIZE_SCALE;
+			if (currentFitMode !== 'custom') onFit((scale / FULL_SIZE_SCALE) * 100);
 			const viewport = page.getViewport({ scale, rotation: currentRotation });
 			const outputScale = window.devicePixelRatio || 1;
 			const context = canvas.getContext('2d', { alpha: false });

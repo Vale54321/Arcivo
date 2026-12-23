@@ -55,3 +55,8 @@ export function truncateFilename(name: string, maxLength = 20): string {
 	const truncated = base.slice(0, maxLength - ext.length - 3);
 	return truncated + '...' + ext;
 }
+
+/** The archive version is always a PDF, whatever the original was. */
+export function archiveFilename(name: string): string {
+	return name.replace(/\.[a-z0-9]{1,5}$/i, '') + '.pdf';
+}

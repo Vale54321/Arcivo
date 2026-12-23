@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { tick } from 'svelte';
 import { get } from 'svelte/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
-import { api, ApiError, type Document, type UploadResult } from '$lib/api';
+import { api, ApiError, type Document, type SearchResult, type UploadResult } from '$lib/api';
 import { clearAccessToken, setAccessToken } from '$lib/auth';
 import { events, type AppEventName } from '$lib/events';
 import { documentViewer, searchQuery } from '$lib/stores';
@@ -39,7 +40,7 @@ describe('documents page', () => {
 	const names = () =>
 		screen
 			.queryAllByRole('row')
-			.map((row) => within(row).queryAllByRole('cell')[1]?.textContent)
+			.map((row) => within(row).queryAllByRole('cell')[1]?.querySelector('p')?.textContent.trim())
 			.filter(Boolean);
 	const row = (name: string) => screen.getByRole('row', { name: new RegExp(name) });
 	const uploadFiles = (...files: string[]) =>
@@ -117,8 +118,45 @@ describe('documents page', () => {
 		await userEvent.click(within(row('Brief.docx')).getByTitle('Löschen'));
 		await userEvent.click(screen.getByRole('button', { name: 'Verschieben' }));
 
-		await vi.waitFor(() => expect(console.error).toHaveBeenCalled());
+		expect((await screen.findByRole('alert')).textContent).toContain(
+			'„Brief.docx“ konnte nicht in den Papierkorb verschoben werden.'
+		);
+		expect(screen.queryByRole('dialog')).toBeNull();
 		expect(names()).toEqual(['Rechnung.pdf', 'Brief.docx']);
+	});
+
+	it('reports a failed download', async () => {
+		vi.spyOn(api, 'downloadArchive').mockRejectedValue(new ApiError(404, 'Not found'));
+		await renderList();
+
+		await userEvent.click(within(row('Brief.docx')).getByTitle('Archivversion herunterladen'));
+
+		expect((await screen.findByRole('alert')).textContent).toContain('Brief.docx');
+	});
+
+	it('does not claim that there are no documents when they cannot be loaded', async () => {
+		getDocuments.mockRejectedValueOnce(new ApiError(500, 'Kaputt'));
+		render(DocumentsPage);
+
+		expect((await screen.findByRole('alert')).textContent).toBe(
+			'Die Dokumente konnten nicht geladen werden.'
+		);
+		expect(screen.queryByText('Noch keine Dokumente vorhanden.')).toBeNull();
+		expect(screen.queryByText('0 Dokumente gespeichert')).toBeNull();
+
+		getDocuments.mockResolvedValue([invoice]);
+		await userEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+		await vi.waitFor(() => expect(names()).toEqual(['Rechnung.pdf']));
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('opens the menu with the button for touch screens', async () => {
+		await renderList();
+
+		await userEvent.click(screen.getByRole('button', { name: 'Aktionen für Brief.docx' }));
+
+		expect(screen.getByRole('menu', { name: 'Aktionen für Brief.docx' })).toBeTruthy();
+		expect(get(documentViewer)).toBeNull();
 	});
 
 	it('shows details from the context menu', async () => {
@@ -155,6 +193,40 @@ describe('documents page', () => {
 
 		await userEvent.click(screen.getByRole('button', { name: 'Filter entfernen' }));
 		expect(names()).toEqual(['Rechnung.pdf', 'Brief.docx']);
+	});
+
+	it('tells a failed search from one without results', async () => {
+		searchDocuments.mockRejectedValueOnce(new ApiError(500, 'Kaputt'));
+		await renderList();
+
+		searchQuery.set('miete');
+		expect((await screen.findByRole('alert')).textContent).toBe(
+			'Die Suche ist derzeit nicht verfügbar.'
+		);
+		expect(screen.queryByText(/^Keine Ergebnisse/)).toBeNull();
+
+		searchDocuments.mockRejectedValueOnce(new ApiError(404, 'No documents found'));
+		await userEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+		expect(await screen.findByText(/^Keine Ergebnisse/)).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('ignores a slow answer to an older search', async () => {
+		const slow = createDeferred<SearchResult[]>();
+		searchDocuments
+			.mockReturnValueOnce(slow.promise)
+			.mockResolvedValueOnce([{ ...letter, matchType: 'content' }]);
+		await renderList();
+
+		searchQuery.set('rechnung');
+		await vi.waitFor(() => expect(searchDocuments).toHaveBeenCalledTimes(1));
+		searchQuery.set('miete');
+		await vi.waitFor(() => expect(names()).toEqual(['Brief.docx']));
+		slow.resolve([{ ...invoice, matchType: 'filename' }]);
+		await slow.promise;
+		await tick();
+
+		expect(names()).toEqual(['Brief.docx']);
 	});
 
 	it('replaces the icon as soon as the thumbnail is ready', async () => {
@@ -206,6 +278,29 @@ describe('documents page', () => {
 			expect(
 				await screen.findByText('"Brief.docx" wurde aus dem Papierkorb wiederhergestellt.')
 			).toBeTruthy();
+		});
+
+		it('closes messages by itself, except for errors', async () => {
+			uploadDocument
+				.mockRejectedValueOnce(new ApiError(415, 'Nicht unterstützt'))
+				.mockResolvedValueOnce({ status: 'created', id: letter.id });
+			await renderList();
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+			try {
+				const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
+				const files = ['Foto.png', 'Brief.docx'].map((name) => new File(['content'], name));
+				Object.defineProperty(input, 'files', { value: files, configurable: true });
+				await fireEvent.change(input);
+				const success = '"Brief.docx" erfolgreich hochgeladen!';
+				await vi.waitFor(() => expect(screen.getByText(success)).toBeTruthy());
+
+				await vi.advanceTimersByTimeAsync(6000);
+
+				expect(screen.queryByText(success)).toBeNull();
+				expect(screen.getByText('Fehler 415: Nicht unterstützt')).toBeTruthy();
+			} finally {
+				vi.useRealTimers();
+			}
 		});
 
 		it('continues with the next file after an error', async () => {

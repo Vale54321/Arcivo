@@ -28,7 +28,7 @@
 
 	function checksumToHex(doc: Document | DocumentDetails): string {
 		if (!('checksum' in doc)) return '–';
-		return `sha256:${Array.from(doc.checksum.data)
+		return `sha1:${Array.from(doc.checksum.data)
 			.map((byte) => byte.toString(16).padStart(2, '0'))
 			.join('')}`;
 	}

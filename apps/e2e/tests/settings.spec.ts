@@ -11,7 +11,7 @@ test('switches between light, dark and system appearance', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await logInAsNewUser(page);
   await openSettings(page);
-  const theme = page.getByLabel('Erscheinungsbild');
+  const theme = page.getByLabel('Erscheinungsbild', { exact: true });
   await expect(theme).toHaveText('System');
   await expectDark(page, false);
 
@@ -38,6 +38,19 @@ test('switches between light, dark and system appearance', async ({ page }) => {
   await expectDark(page, true);
   await page.emulateMedia({ colorScheme: 'light' });
   await expectDark(page, false);
+});
+
+test('says what the appearance button does next', async ({ page }) => {
+  await logInAsNewUser(page);
+  const button = page.getByRole('banner').getByRole('button', { name: /Erscheinungsbild/ });
+  await expect(button).toHaveAccessibleName('Helles Erscheinungsbild verwenden');
+  await button.click();
+  await expect(button).toHaveAccessibleName('Dunkles Erscheinungsbild verwenden');
+  await button.click();
+  await expectDark(page, true);
+  await expect(button).toHaveAccessibleName('Erscheinungsbild des Systems verwenden');
+  await button.click();
+  await expect(button).toHaveAccessibleName('Helles Erscheinungsbild verwenden');
 });
 
 test('opens the documents in the chosen view', async ({ page }) => {
@@ -68,7 +81,7 @@ async function openSettings(page: Page): Promise<void> {
 }
 
 async function choose(page: Page, label: string, option: string): Promise<void> {
-  await page.getByLabel(label).click();
+  await page.getByLabel(label, { exact: true }).click();
   await page.getByRole('option', { name: option }).click();
   await expect(page.getByRole('listbox')).toHaveCount(0);
 }

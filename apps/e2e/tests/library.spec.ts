@@ -10,6 +10,7 @@ import {
   expectThumbnail,
   expectUploaded,
   fixture,
+  openDocumentMenu,
   upload,
   type UploadFile,
 } from './library.js';
@@ -17,9 +18,6 @@ import { takeScreenshot } from './screenshot.js';
 
 // Documents go through the real conversion, which takes a few seconds each.
 test.setTimeout(120_000);
-
-const NO_MENU_ON_IPHONE =
-  'the app offers no menu on an iPhone: Safari has no long press menu event';
 
 test('shows documents as a list', async ({ page, isMobile }) => {
   await logInAsNewUser(page);
@@ -31,9 +29,17 @@ test('shows documents as a list', async ({ page, isMobile }) => {
   await page.getByTitle('Listenansicht').click();
   const report = page.getByRole('row').filter({ hasText: 'jahresbericht.pdf' });
   const contract = page.getByRole('row').filter({ hasText: 'mietvertrag.docx' });
-  await expect(report.getByRole('cell').nth(2)).toHaveText('PDF');
-  await expect(report.getByRole('cell').nth(3)).toHaveText('27 KB');
-  await expect(contract.getByRole('cell').nth(2)).toHaveText('Word');
+  if (isMobile) {
+    // Small screens have no space for all columns.
+    await expect(report.getByText(/^PDF · 27 KB · /)).toBeVisible();
+    await expect(contract.getByText(/^Word · /)).toBeVisible();
+    const name = (await report.getByTitle('jahresbericht.pdf').boundingBox())!;
+    expect(name.width).toBeGreaterThan(150);
+  } else {
+    await expect(report.getByRole('cell').nth(2)).toHaveText('PDF');
+    await expect(report.getByRole('cell').nth(3)).toHaveText('27 KB');
+    await expect(contract.getByRole('cell').nth(2)).toHaveText('Word');
+  }
   await expect(report.getByAltText('Vorschau')).toBeVisible();
   await expectPageFitsScreen(page);
   await takeScreenshot(page, 'documents-list');
@@ -42,7 +48,13 @@ test('shows documents as a list', async ({ page, isMobile }) => {
   await page.reload();
   await expect(report).toBeVisible();
 
-  if (!isMobile) {
+  if (isMobile) {
+    const menu = await openDocumentMenu(report, 'jahresbericht.pdf', isMobile);
+    await expect(menu.getByRole('menuitem', { name: 'Löschen' })).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  } else {
     await report.hover();
     const original = await download(page, report.getByTitle('Original herunterladen'));
     expect(original.name).toBe('jahresbericht.pdf');
@@ -82,8 +94,7 @@ test('uploads files that are dropped on the page', async ({ page, isMobile }) =>
   for (const { name } of files) await expectThumbnail(page, name);
 });
 
-test('shows information about a document', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name === 'iphone', NO_MENU_ON_IPHONE);
+test('shows information about a document', async ({ page, isMobile }) => {
   const headers = await logInAsNewUser(page);
   const file = fixture('protokoll.txt');
   await upload(page, file);
@@ -99,10 +110,10 @@ test('shows information about a document', async ({ page }, testInfo) => {
     })
     .toContain('Dachsanierung');
 
-  await documentCard(page, file.name).click({ button: 'right' });
-  await expect(page.getByRole('menu')).toContainText(file.name);
+  const menu = await openDocumentMenu(documentCard(page, file.name), file.name, isMobile);
+  await expect(menu).toContainText(file.name);
   await takeScreenshot(page, 'document-menu');
-  await page.getByRole('menuitem', { name: 'Information' }).click();
+  await menu.getByRole('menuitem', { name: 'Information' }).click();
 
   const dialog = page.getByRole('dialog', { name: 'Dokumentinformationen' });
   const value = (term: string) =>
@@ -112,7 +123,7 @@ test('shows information about a document', async ({ page }, testInfo) => {
   await expect(value('Größe')).toHaveText(`${file.buffer.length} B`);
   await expect(value('Dokument-ID')).toHaveText(id);
   const checksum = createHash('sha1').update(file.buffer).digest('hex');
-  await expect(value('Prüfsumme')).toContainText(checksum);
+  await expect(value('Prüfsumme')).toHaveText(`sha1:${checksum}`);
   await expect(dialog.getByLabel('Textinhalt')).toHaveValue(/Dachsanierung/);
   await takeScreenshot(page, 'document-info');
 
@@ -120,18 +131,18 @@ test('shows information about a document', async ({ page }, testInfo) => {
   await expect(dialog).toBeHidden();
 });
 
-test('downloads the original file', async ({ page, isMobile }, testInfo) => {
-  test.skip(testInfo.project.name === 'iphone', NO_MENU_ON_IPHONE);
+test('downloads the original file and the archive version', async ({ page, isMobile }) => {
   await logInAsNewUser(page);
   const file = fixture('mietvertrag.docx', 'Mietvertrag für Müller.docx');
   await upload(page, file);
-  await expectUploaded(page, file.name);
+  await expectThumbnail(page, file.name);
   await closeUploadMessages(page);
   const card = documentCard(page, file.name);
 
   const downloads = [];
-  await card.click({ button: 'right' });
-  downloads.push(await download(page, page.getByRole('menuitem', { name: 'Herunterladen' })));
+  const openMenu = () => openDocumentMenu(card, file.name, isMobile);
+  const original = (await openMenu()).getByRole('menuitem', { name: 'Original herunterladen' });
+  downloads.push(await download(page, original));
   if (!isMobile) {
     await card.hover();
     downloads.push(await download(page, card.getByTitle('Original herunterladen')));
@@ -140,6 +151,11 @@ test('downloads the original file', async ({ page, isMobile }, testInfo) => {
     expect(name).toBe(file.name);
     expect(content.equals(file.buffer), 'original file is unchanged').toBe(true);
   }
+
+  const archive = (await openMenu()).getByRole('menuitem', { name: 'Archivversion herunterladen' });
+  const { name, content } = await download(page, archive);
+  expect(name).toBe('Mietvertrag für Müller.pdf');
+  expect(content.subarray(0, 5).toString()).toBe('%PDF-');
 });
 
 async function download(page: Page, button: Locator): Promise<{ name: string; content: Buffer }> {

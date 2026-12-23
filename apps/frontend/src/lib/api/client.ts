@@ -386,9 +386,14 @@ export class ArcivoApi {
 		const apiPayload = parsedPayload.success ? parsedPayload.data : undefined;
 		const message = Array.isArray(apiPayload?.message)
 			? apiPayload.message.join(', ')
-			: (apiPayload?.message ?? apiPayload?.error ?? statusText ?? 'Request failed');
+			: apiPayload?.message;
 
-		return new ApiError(status, message, payload);
+		// HTTP/2 has no status text, so it can be empty.
+		return new ApiError(
+			status,
+			message || apiPayload?.error || statusText || 'Unbekannter Fehler',
+			payload
+		);
 	}
 
 	private parseTextPayload(value: string): unknown {

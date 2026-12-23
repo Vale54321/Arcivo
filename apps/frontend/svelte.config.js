@@ -9,11 +9,9 @@ const config = {
 			'@arcivo/ui-components': path.resolve('../../libs/ui-components/src/index.ts')
 		},
 		adapter: adapter({
-			// default options are shown. On some platforms
-			// these options are set automatically - see below
 			pages: 'build',
 			assets: 'build',
-			fallback: '200.html',
+			fallback: 'index.html',
 			precompress: false,
 			strict: true
 		})

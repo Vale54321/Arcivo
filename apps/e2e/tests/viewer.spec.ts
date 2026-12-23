@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { logInAsNewUser } from './auth.js';
 import {
   closeUploadMessages,
+  documentCard,
   expectPageContent,
   expectThumbnail,
   fixture,
@@ -22,6 +23,11 @@ test('zooms and rotates a PDF', async ({ page, isMobile }) => {
   const viewer = await openReport(page);
   const zoom = viewer.getByTitle('Originalgröße');
   await expect(zoom).toHaveText('Höhe');
+
+  // Zooming continues from the size on the screen and does not jump to 100%.
+  const fittedToHeight = Math.round(((await pageSize(viewer)).width / FULL_WIDTH) * 100);
+  await viewer.getByRole('button', { name: 'Vergrößern' }).click();
+  await expectZoom(viewer, fittedToHeight + 25);
 
   await zoom.click();
   await expect(zoom).toHaveText('100%');
@@ -53,6 +59,18 @@ test('zooms and rotates a PDF', async ({ page, isMobile }) => {
     .poll(async () => Math.abs((await pageSize(viewer)).width - (width - 40)))
     .toBeLessThan(20);
   const portrait = await pageSize(viewer);
+
+  if (!isMobile) {
+    const fittedToWidth = Math.round((portrait.width / FULL_WIDTH) * 100);
+    expect(fittedToWidth).toBeGreaterThan(110);
+    await viewer.locator('.pdf-text-layer').hover();
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, 100);
+    await page.keyboard.up('Control');
+    await expectZoom(viewer, fittedToWidth - 10);
+    await viewer.getByRole('button', { name: 'An Breite anpassen' }).click();
+    await expect(zoom).toHaveText('Breite');
+  }
 
   const rotate = viewer.getByRole('button', { name: 'Im Uhrzeigersinn drehen' });
   await rotate.click();
@@ -93,6 +111,10 @@ test('jumps to a page of a PDF', async ({ page }) => {
   await pageNumber.press('Enter');
   await expect(pageNumber).toHaveValue('3');
   await expectPageContent(viewer, 'Schlusskapitel');
+  // Also when the last page is already open.
+  await pageNumber.fill('99');
+  await pageNumber.press('Enter');
+  await expect(pageNumber).toHaveValue('3');
 });
 
 test('searches inside a PDF', async ({ page, isMobile }) => {
@@ -136,6 +158,12 @@ test('searches inside a PDF', async ({ page, isMobile }) => {
   await viewer.getByRole('button', { name: 'Suche schließen' }).click();
   await expect(input).toBeHidden();
   await expect(hits).toHaveCount(0);
+
+  // The word is still there and is searched again.
+  await viewer.getByRole('button', { name: 'PDF durchsuchen' }).click();
+  await expect(input).toHaveValue('Stichwort');
+  await expect(viewer.getByText('1 von 3', { exact: true })).toBeVisible();
+  await expect(hits).toContainText('Stichwort');
 });
 
 test('closes a PDF with the Escape key', async ({ page, isMobile }) => {
@@ -160,10 +188,19 @@ test('opens a PDF in a new tab', async ({ page, context }) => {
   const tab = await opened;
   await expect(tab).toHaveURL(/\/documents\/[0-9a-f-]{36}\/$/);
 
-  // Known bug: the page loads its scripts and styles from a wrong address, so
-  // the document does not open. Remove this line when it is fixed.
-  test.fail(true, 'addresses of documents cannot be opened directly');
-  await expectPageContent(tab.getByRole('dialog', { name: `Dokument ${REPORT}` }), 'Deckblattwort');
+  const opensInTab = async () => {
+    const document = tab.getByRole('dialog', { name: `Dokument ${REPORT}` });
+    await expectPageContent(document, 'Deckblattwort');
+    return document;
+  };
+  await opensInTab();
+  await takeScreenshot(tab, 'viewer-new-tab');
+  await tab.reload();
+  const document = await opensInTab();
+
+  await document.getByRole('button', { name: 'Viewer schließen' }).click();
+  await expect(document).toBeHidden();
+  await expect(documentCard(tab, REPORT)).toBeVisible();
 });
 
 async function openReport(page: Page): Promise<Locator> {
@@ -178,6 +215,13 @@ async function openReport(page: Page): Promise<Locator> {
 
 async function pageSize(viewer: Locator): Promise<{ width: number; height: number }> {
   return (await viewer.locator('canvas').boundingBox())!;
+}
+
+/** Allows one percent, because the browser rounds the size of the page. */
+async function expectZoom(viewer: Locator, percent: number): Promise<void> {
+  const shown = async () => parseInt(await viewer.getByTitle('Originalgröße').innerText());
+  await expect.poll(async () => Math.abs((await shown()) - percent)).toBeLessThanOrEqual(1);
+  await expectPageWidth(viewer, (FULL_WIDTH * (await shown())) / 100);
 }
 
 async function expectPageWidth(viewer: Locator, width: number): Promise<void> {

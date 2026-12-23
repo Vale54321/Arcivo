@@ -6,6 +6,7 @@
 	import { documentViewer, savedDocument, uploadOpen, searchQuery } from '$lib/stores';
 	import { events } from '$lib/events';
 	import { getAccessToken } from '$lib/auth';
+	import { Button } from '@arcivo/ui-components';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import ActiveSearchBanner from '$lib/components/documents/ActiveSearchBanner.svelte';
 	import DocumentContextMenu from '$lib/components/documents/DocumentContextMenu.svelte';
@@ -17,6 +18,7 @@
 	import UploadToastPanel from '$lib/components/documents/UploadToastPanel.svelte';
 	import { updateRecentDocument } from '$lib/state/recent-documents';
 	import {
+		archiveFilename,
 		displayTitle,
 		formatSize,
 		mimeIcon,
@@ -24,13 +26,23 @@
 		truncateFilename
 	} from '$lib/components/documents/document-formatters';
 
+	const UPLOAD_MESSAGE_MS = 6000;
+
+	type UploadMessage = { id: number; msg: string; type: 'success' | 'error' | 'info' };
+
 	let fileInput = $state<HTMLInputElement | null>(null);
 	let docs = $state<Document[]>([]);
 	let loading = $state(true);
 	let pendingFile = $state<string | null>(null);
 	let checksumming = $state(false);
 	let uploadProgress = $state(0);
-	let uploadResults = $state<{ msg: string; type: 'success' | 'error' | 'info' }[]>([]);
+	let uploadResults = $state<UploadMessage[]>([]);
+	let lastUploadMessageId = 0;
+	let loadFailed = $state(false);
+	let searchError = $state('');
+	let actionError = $state('');
+	// Answers can arrive in a different order. Only the latest search counts.
+	let latestSearch = 0;
 	let dragOver = $state(false);
 	let activeSearch = $state('');
 	let searchResults = $state<SearchResult[]>([]);
@@ -49,6 +61,13 @@
 	let thumbnailStates = $state<Record<string, 'pending' | 'failed'>>({});
 
 	let displayDocs = $derived(activeSearch ? searchResults : docs);
+	let listError = $derived.by(() => {
+		if (activeSearch) return searchError;
+		if (!loadFailed) return '';
+		return docs.length > 0
+			? 'Die Dokumente konnten nicht aktualisiert werden.'
+			: 'Die Dokumente konnten nicht geladen werden.';
+	});
 
 	$effect(() => {
 		if ($searchQuery) runSearch($searchQuery);
@@ -105,18 +124,34 @@
 	}
 
 	async function runSearch(query: string) {
+		const search = ++latestSearch;
 		activeSearch = query;
 		searchLoading = true;
+		searchError = '';
 		try {
-			searchResults = await api.searchDocuments(query);
-		} catch {
+			const found = await api.searchDocuments(query);
+			if (search === latestSearch) searchResults = found;
+		} catch (error) {
+			if (search !== latestSearch) return;
 			searchResults = [];
+			// The server answers a search without results with 404.
+			if (!(error instanceof ApiError && error.status === 404)) {
+				searchError = 'Die Suche ist derzeit nicht verfügbar.';
+			}
 		} finally {
-			searchLoading = false;
+			if (search === latestSearch) searchLoading = false;
 		}
 	}
 
+	function retry() {
+		if (activeSearch) void runSearch(activeSearch);
+		else void loadDocuments(docs.length === 0);
+	}
+
 	function clearSearch() {
+		latestSearch += 1;
+		searchLoading = false;
+		searchError = '';
 		activeSearch = '';
 		searchResults = [];
 		searchQuery.set('');
@@ -149,10 +184,15 @@
 	}
 
 	async function loadDocuments(showSkeleton = true) {
-		if (showSkeleton) loading = true;
+		if (showSkeleton) {
+			loading = true;
+			loadFailed = false;
+		}
 		try {
 			docs = await api.getDocuments();
+			loadFailed = false;
 		} catch (error) {
+			loadFailed = true;
 			console.error('Fehler beim Laden:', error);
 		} finally {
 			if (showSkeleton) loading = false;
@@ -175,17 +215,21 @@
 	}
 
 	async function downloadArchive(doc: Document) {
+		actionError = '';
 		try {
-			saveBlob(await api.downloadArchive(doc.id), doc.name + '.pdf');
+			saveBlob(await api.downloadArchive(doc.id), archiveFilename(doc.name));
 		} catch (error) {
+			actionError = `Die Archivversion von „${displayTitle(doc)}“ konnte nicht heruntergeladen werden.`;
 			console.error('Archiv konnte nicht heruntergeladen werden:', error);
 		}
 	}
 
 	async function downloadOriginal(doc: Document) {
+		actionError = '';
 		try {
 			saveBlob(await api.downloadOriginal(doc.id), doc.name);
 		} catch (error) {
+			actionError = `„${displayTitle(doc)}“ konnte nicht heruntergeladen werden.`;
 			console.error('Original konnte nicht heruntergeladen werden:', error);
 		}
 	}
@@ -202,23 +246,27 @@
 	}
 
 	async function confirmDelete() {
-		if (!confirmDoc) return;
+		const doc = confirmDoc;
+		if (!doc) return;
+		actionError = '';
 		deleteLoading = true;
 		try {
-			await api.deleteDocument(confirmDoc.id);
-			docs = docs.filter((doc) => doc.id !== confirmDoc!.id);
-			if (activeSearch) searchResults = searchResults.filter((doc) => doc.id !== confirmDoc!.id);
-			confirmOpen = false;
-			confirmDoc = null;
+			await api.deleteDocument(doc.id);
+			docs = docs.filter(({ id }) => id !== doc.id);
+			if (activeSearch) searchResults = searchResults.filter(({ id }) => id !== doc.id);
 		} catch (error) {
+			actionError = `„${displayTitle(doc)}“ konnte nicht in den Papierkorb verschoben werden.`;
 			console.error('Löschen fehlgeschlagen:', error);
 		} finally {
 			deleteLoading = false;
+			confirmOpen = false;
+			confirmDoc = null;
 		}
 	}
 
 	async function uploadFiles(files: FileList) {
 		uploadResults = [];
+		// Copied before the first `await`, because the list can be emptied.
 		for (const file of Array.from(files)) {
 			await uploadFile(file);
 		}
@@ -258,35 +306,23 @@
 			});
 			const reload = loadDocuments(false);
 			if (result.status === 'duplicate') {
-				uploadResults = [
-					...uploadResults,
-					{ msg: `"${file.name}" existiert bereits.`, type: 'info' }
-				];
+				addUploadMessage(`"${file.name}" existiert bereits.`, 'info');
 			} else if (result.status === 'restored') {
 				// The document keeps its old name, which can differ from the uploaded file.
 				await reload;
 				const restored = docs.find((doc) => doc.id === result.id);
 				const name = restored ? displayTitle(restored) : file.name;
-				uploadResults = [
-					...uploadResults,
-					{
-						msg: `"${name}" wurde aus dem Papierkorb wiederhergestellt.`,
-						type: 'success'
-					}
-				];
+				addUploadMessage(`"${name}" wurde aus dem Papierkorb wiederhergestellt.`, 'success');
 			} else {
 				thumbnailStates = { ...thumbnailStates, [result.id]: 'pending' };
-				uploadResults = [
-					...uploadResults,
-					{ msg: `"${file.name}" erfolgreich hochgeladen!`, type: 'success' }
-				];
+				addUploadMessage(`"${file.name}" erfolgreich hochgeladen!`, 'success');
 			}
 		} catch (error) {
 			const msg =
 				error instanceof ApiError
 					? `Fehler ${error.status}: ${error.message}`
 					: (error as Error).message;
-			uploadResults = [...uploadResults, { msg, type: 'error' }];
+			addUploadMessage(msg, 'error');
 		} finally {
 			checksumming = false;
 			pendingFile = null;
@@ -295,13 +331,23 @@
 	}
 
 	function onFileChange() {
-		if (fileInput?.files?.length) uploadFiles(fileInput.files);
+		if (!fileInput?.files?.length) return;
+		void uploadFiles(fileInput.files);
+		// Otherwise choosing the same file again, for example after an error, does
+		// nothing. The files are already copied at this point.
+		fileInput.value = '';
 	}
 
 	function openContextMenu(e: MouseEvent, doc: Document) {
 		e.preventDefault();
 		e.stopPropagation();
-		ctxMenu = { x: e.clientX, y: e.clientY, doc };
+		if (e.type === 'click') {
+			// The menu button, which can also be used with the keyboard.
+			const button = (e.currentTarget as HTMLElement).getBoundingClientRect();
+			ctxMenu = { x: button.left, y: button.bottom, doc };
+		} else {
+			ctxMenu = { x: e.clientX, y: e.clientY, doc };
+		}
 	}
 
 	function closeContextMenu() {
@@ -336,8 +382,15 @@
 		);
 	}
 
-	function removeUploadResult(index: number) {
-		uploadResults = uploadResults.filter((_, currentIndex) => currentIndex !== index);
+	/** Errors stay until they are closed, everything else disappears by itself. */
+	function addUploadMessage(msg: string, type: UploadMessage['type']) {
+		const id = ++lastUploadMessageId;
+		uploadResults = [...uploadResults, { id, msg, type }];
+		if (type !== 'error') setTimeout(() => removeUploadResult(id), UPLOAD_MESSAGE_MS);
+	}
+
+	function removeUploadResult(id: number) {
+		uploadResults = uploadResults.filter((result) => result.id !== id);
 	}
 </script>
 
@@ -356,8 +409,8 @@
 
 <DocumentsPageHeader
 	{activeSearch}
-	documentCount={docs.length}
-	resultCount={searchResults.length}
+	documentCount={loadFailed && docs.length === 0 ? undefined : docs.length}
+	resultCount={searchError ? undefined : searchResults.length}
 	{viewMode}
 	onSetViewMode={setViewMode}
 />
@@ -365,6 +418,22 @@
 <input type="file" multiple bind:this={fileInput} onchange={onFileChange} class="sr-only" />
 
 <ActiveSearchBanner {activeSearch} {searchLoading} onClear={clearSearch} />
+
+{#if actionError}
+	<p
+		role="alert"
+		class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+	>
+		{actionError}
+	</p>
+{/if}
+
+{#if listError}
+	<div class="mb-4 flex flex-col items-center gap-4 py-8 text-sm text-neutral-500">
+		<p role="alert">{listError}</p>
+		<Button onclick={retry}>Erneut versuchen</Button>
+	</div>
+{/if}
 
 <svelte:window
 	ondragenter={onPageDragEnter}
@@ -380,7 +449,9 @@
 		onClose={() => (dragOver = false)}
 	/>
 
-	{#if viewMode === 'list'}
+	{#if listError && displayDocs.length === 0 && !loading}
+		<!-- The message above takes the place of the empty list. -->
+	{:else if viewMode === 'list'}
 		<DocumentsList
 			docs={displayDocs}
 			{loading}
@@ -417,6 +488,7 @@
 	state={ctxMenu}
 	onClose={closeContextMenu}
 	onOpenArchive={openArchive}
+	onDownloadArchive={downloadArchive}
 	onDownloadOriginal={downloadOriginal}
 	onOpenInfo={openInfo}
 	onDelete={promptDeleteFromContext}

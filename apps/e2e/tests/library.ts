@@ -21,8 +21,7 @@ export function fixture(file: string, name = basename(file)): UploadFile {
 /** Uploads files the way a person does: upload button, then file dialog. */
 export async function upload(page: Page, ...files: UploadFile[]): Promise<void> {
   const fileChooser = page.waitForEvent('filechooser');
-  // The last button in the header. On phones it has only an icon and no name.
-  await page.getByRole('banner').getByRole('button').last().click();
+  await page.getByRole('banner').getByRole('button', { name: 'Hochladen' }).click();
   await (await fileChooser).setFiles(files);
 }
 
@@ -30,18 +29,38 @@ export async function expectUploaded(page: Page, name: string): Promise<void> {
   await expect(page.getByText(`"${name}" erfolgreich hochgeladen!`)).toBeVisible();
 }
 
-/** The messages stay until they are closed and cover documents on phones. */
+/**
+ * The messages cover documents on phones. They also close by themselves after a
+ * few seconds, so a button can disappear just before the click.
+ */
 export async function closeUploadMessages(page: Page): Promise<void> {
   const closeButtons = page.getByRole('button', { name: 'Schließen', exact: true });
-  for (let open = await closeButtons.count(); open > 0; open -= 1) {
-    await closeButtons.first().click();
-    await expect(closeButtons).toHaveCount(open - 1);
-  }
+  await expect(async () => {
+    while ((await closeButtons.count()) > 0) await closeButtons.first().click({ timeout: 1_000 });
+  }).toPass();
 }
 
 /** The card of a document in the grid. */
 export function documentCard(page: Page, name: string): Locator {
   return page.getByRole('listitem').filter({ has: page.getByTitle(name, { exact: true }) });
+}
+
+/** Opens the menu of a card or row: with its button on phones, else with a right click. */
+export async function openDocumentMenu(
+  document: Locator,
+  name: string,
+  isMobile: boolean,
+): Promise<Locator> {
+  const button = document.getByRole('button', { name: `Aktionen für ${name}` });
+  if (isMobile) {
+    await button.click();
+  } else {
+    await expect(button).toBeHidden();
+    await document.click({ button: 'right' });
+  }
+  const menu = document.page().getByRole('menu', { name: `Aktionen für ${name}` });
+  await expect(menu).toBeVisible();
+  return menu;
 }
 
 /**

@@ -67,8 +67,10 @@ export class TrashService extends BaseService {
     for (const id of ids) {
       try {
         // Finds nothing if the document was restored in the meantime.
-        const deleted = await this.documentRepository.deleteTrashedForOwner(id, ownerId, (document) =>
-          this.deleteFiles(document.id, document.extension),
+        const deleted = await this.documentRepository.deleteTrashedForOwner(
+          id,
+          ownerId,
+          (document) => this.deleteFiles(document.id, document.extension),
         );
         if (deleted) deletedCount += 1;
       } catch (error) {

@@ -37,6 +37,15 @@
 		onRotate: () => void;
 		onToggleSearch: () => void;
 	} = $props();
+
+	// Follows the page, and can differ from it while a number is typed.
+	let typedPage = $derived<number | undefined>(pageNumber);
+
+	function changePage(): void {
+		onSetPage(typedPage ?? pageNumber);
+		// The page stays the same if the number was too high on the last page.
+		typedPage = pageNumber;
+	}
 </script>
 
 <div
@@ -61,8 +70,13 @@
 				type="number"
 				min="1"
 				max={pageCount || 1}
-				value={pageNumber}
-				onchange={(event) => onSetPage(Number(event.currentTarget.value))}
+				bind:value={typedPage}
+				onchange={changePage}
+				onblur={changePage}
+				onkeydown={(event) => {
+					// Firefox sends no change event if the same number is typed again.
+					if (event.key === 'Enter') changePage();
+				}}
 				class="h-8 w-12 flex-none rounded-md border-neutral-200 bg-white px-1 text-center text-sm text-neutral-800 focus:border-red-400 focus:ring-red-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
 			/>
 			<span>/ {pageCount || '–'}</span>

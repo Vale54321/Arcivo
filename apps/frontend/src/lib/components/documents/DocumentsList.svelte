@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Archive, Download, Trash2, File as FileIcon } from '@lucide/svelte';
+	import { Archive, Download, EllipsisVertical, Trash2, File as FileIcon } from '@lucide/svelte';
 	import type { Document } from '$lib/api';
 	import { Button, Spinner } from '@arcivo/ui-components';
 	import DocumentThumbnail from './DocumentThumbnail.svelte';
@@ -51,18 +51,18 @@
 					>Name</th
 				>
 				<th
-					class="w-28 shrink-0 px-4 py-3 text-left text-xs font-medium tracking-wider text-neutral-400 uppercase dark:text-neutral-500"
+					class="w-28 shrink-0 px-4 py-3 text-left text-xs font-medium tracking-wider text-neutral-400 uppercase max-sm:hidden dark:text-neutral-500"
 					>Typ</th
 				>
 				<th
-					class="w-24 shrink-0 px-4 py-3 text-left text-xs font-medium tracking-wider text-neutral-400 uppercase dark:text-neutral-500"
+					class="w-24 shrink-0 px-4 py-3 text-left text-xs font-medium tracking-wider text-neutral-400 uppercase max-sm:hidden dark:text-neutral-500"
 					>Größe</th
 				>
 				<th
-					class="w-36 shrink-0 px-4 py-3 text-left text-xs font-medium tracking-wider text-neutral-400 uppercase dark:text-neutral-500"
+					class="w-36 shrink-0 px-4 py-3 text-left text-xs font-medium tracking-wider text-neutral-400 uppercase max-sm:hidden dark:text-neutral-500"
 					>Datum</th
 				>
-				<th class="w-24 shrink-0 px-4 py-3"></th>
+				<th class="w-24 shrink-0 px-4 py-3 touch:w-13"></th>
 			</tr>
 		</thead>
 		<tbody class="block min-h-0 w-full flex-1 overflow-y-auto">
@@ -79,22 +79,22 @@
 								class="h-3.5 w-48 animate-pulse rounded bg-neutral-100 dark:bg-neutral-800"
 							></div></td
 						>
-						<td class="w-28 shrink-0 px-4 py-3"
+						<td class="w-28 shrink-0 px-4 py-3 max-sm:hidden"
 							><div
 								class="h-3.5 w-12 animate-pulse rounded bg-neutral-100 dark:bg-neutral-800"
 							></div></td
 						>
-						<td class="w-24 shrink-0 px-4 py-3"
+						<td class="w-24 shrink-0 px-4 py-3 max-sm:hidden"
 							><div
 								class="h-3.5 w-14 animate-pulse rounded bg-neutral-100 dark:bg-neutral-800"
 							></div></td
 						>
-						<td class="w-36 shrink-0 px-4 py-3"
+						<td class="w-36 shrink-0 px-4 py-3 max-sm:hidden"
 							><div
 								class="h-3.5 w-20 animate-pulse rounded bg-neutral-100 dark:bg-neutral-800"
 							></div></td
 						>
-						<td class="w-24 shrink-0 px-4 py-3"></td>
+						<td class="w-24 shrink-0 px-4 py-3 touch:w-13"></td>
 					</tr>
 				{/each}
 			{:else if docs.length === 0}
@@ -146,24 +146,48 @@
 								</span>
 							{/if}
 						</td>
-						<td class="min-w-0 flex-1 px-4 py-3 font-medium text-neutral-800 dark:text-neutral-200"
-							><span class="block truncate" title={displayTitle(doc)}>{displayTitle(doc)}</span
-							>{#if doc.tags.length > 0}<span class="mt-1 block"
-									><DocumentTags tags={doc.tags} max={4} /></span
-								>{/if}</td
-						>
-						<td class="w-28 shrink-0 px-4 py-3">
+						<td class="min-w-0 flex-1 px-4 py-3">
+							<p
+								class="truncate font-medium text-neutral-800 dark:text-neutral-200"
+								title={displayTitle(doc)}
+							>
+								{displayTitle(doc)}
+							</p>
+							<!-- Replaces the columns that small screens have no space for. -->
+							<p class="truncate text-xs text-neutral-500 sm:hidden">
+								{mimeLabel(doc.mimeType)} · {formatSize(doc.size)} · {displayDate(doc)}
+							</p>
+							{#if doc.tags.length > 0}
+								<div class="mt-1"><DocumentTags tags={doc.tags} max={4} /></div>
+							{/if}
+						</td>
+						<td class="w-28 shrink-0 px-4 py-3 max-sm:hidden">
 							<span
 								class="rounded-md bg-neutral-100 px-2 py-0.5 font-mono text-xs text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400"
 							>
 								{mimeLabel(doc.mimeType)}
 							</span>
 						</td>
-						<td class="w-24 shrink-0 px-4 py-3 text-neutral-500">{formatSize(doc.size)}</td>
-						<td class="w-36 shrink-0 px-4 py-3 text-neutral-500">{displayDate(doc)}</td>
-						<td class="w-24 shrink-0 px-4 py-3">
+						<td class="w-24 shrink-0 px-4 py-3 text-neutral-500 max-sm:hidden"
+							>{formatSize(doc.size)}</td
+						>
+						<td class="w-36 shrink-0 px-4 py-3 text-neutral-500 max-sm:hidden"
+							>{displayDate(doc)}</td
+						>
+						<td class="w-24 shrink-0 px-4 py-3 touch:w-13 touch:px-2">
+							<div class="hidden touch:block">
+								<Button
+									variant="ghost"
+									iconOnly
+									onclick={(e) => onOpenContextMenu(e, doc)}
+									aria-label={`Aktionen für ${displayTitle(doc)}`}
+									aria-haspopup="menu"
+								>
+									<EllipsisVertical size={18} />
+								</Button>
+							</div>
 							<div
-								class="flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100"
+								class="flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 touch:hidden"
 							>
 								<Button
 									variant="ghost"
