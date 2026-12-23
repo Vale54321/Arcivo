@@ -15,6 +15,8 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: [['list'], ['html', { outputFolder: './artifacts/report', open: 'never' }]],
   use: {
+    // The certificate of Pocket ID is only made for the test run.
+    ignoreHTTPSErrors: true,
     baseURL: process.env.BASE_URL ?? 'http://localhost:3000',
     locale: 'de-DE',
     timezoneId: 'Europe/Berlin',
@@ -24,12 +26,27 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'], deviceScaleFactor: 2 } },
-    { name: 'firefox', testIgnore, use: { ...devices['Desktop Firefox'], deviceScaleFactor: 2 } },
-    { name: 'webkit', testIgnore, use: { ...devices['Desktop Safari'] } },
+    // Changes settings of the server that all other tests share.
+    {
+      name: 'setup',
+      testMatch: '*.setup.ts',
+      use: { ...devices['Desktop Chrome'], deviceScaleFactor: 2 },
+    },
+    {
+      name: 'chromium',
+      dependencies: ['setup'],
+      use: { ...devices['Desktop Chrome'], deviceScaleFactor: 2 },
+    },
+    {
+      name: 'firefox',
+      dependencies: ['setup'],
+      testIgnore,
+      use: { ...devices['Desktop Firefox'], deviceScaleFactor: 2 },
+    },
+    { name: 'webkit', dependencies: ['setup'], testIgnore, use: { ...devices['Desktop Safari'] } },
     // Phones: small touch screens. These are the desktop engines with the
     // screen size and touch input of the device, not real phones.
-    { name: 'iphone', testIgnore, use: { ...devices['iPhone 17'] } },
-    { name: 'android', testIgnore, use: { ...devices['Pixel 10'] } },
+    { name: 'iphone', dependencies: ['setup'], testIgnore, use: { ...devices['iPhone 17'] } },
+    { name: 'android', dependencies: ['setup'], testIgnore, use: { ...devices['Pixel 10'] } },
   ],
 });

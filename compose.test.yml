@@ -39,12 +39,17 @@ services:
       target: production
     environment:
       NODE_ENV: production
-      DB_HOST: database
-      DB_PASSWORD: e2e-only-password
-      REDIS_HOST: redis
-      GOTENBERG_URL: http://gotenberg:3000
-      JWT_SECRET: e2e-only-secret-that-protects-nothing
+      ARCIVO_DB_HOST: database
+      ARCIVO_DB_PASSWORD: e2e-only-password
+      ARCIVO_REDIS_HOST: redis
+      ARCIVO_GOTENBERG_URL: http://gotenberg:3000
+      ARCIVO_JWT_SECRET: e2e-only-secret-that-protects-nothing
+      NODE_EXTRA_CA_CERTS: /certificate/cert.pem
+    volumes:
+      - certificate:/certificate:ro
     depends_on:
+      certificate:
+        condition: service_completed_successfully
       database:
         condition: service_healthy
       redis:
@@ -63,6 +68,48 @@ services:
       timeout: 5s
       retries: 45
 
+  # Pocket ID only works with https, so it gets a new certificate for every run.
+  # Compose starts this again before the tests, when the server already uses it.
+  certificate:
+    image: postgres:16
+    user: root
+    entrypoint: ['sh', '-c']
+    command:
+      - >-
+        test -f /certificate/cert.pem ||
+        openssl req -x509 -newkey rsa:2048 -nodes -days 2
+        -subj /CN=id.arcivo.test -addext subjectAltName=DNS:id.arcivo.test
+        -keyout /certificate/key.pem -out /certificate/cert.pem
+        && chmod 644 /certificate/*.pem
+    volumes:
+      - certificate:/certificate
+
+  # A real identity provider for the login with OpenID Connect.
+  pocket-id:
+    image: ghcr.io/pocket-id/pocket-id:v3
+    environment:
+      APP_URL: https://id.arcivo.test:1411
+      TLS_CERT_FILE: /certificate/cert.pem
+      TLS_KEY_FILE: /certificate/key.pem
+      ENCRYPTION_KEY: e2e-only-encryption-key-0123456789
+      STATIC_API_KEY: e2e-only-api-key-0123456789
+      ANALYTICS_DISABLED: 'true'
+      VERSION_CHECK_DISABLED: 'true'
+      DISABLE_RATE_LIMITING: 'true'
+    volumes:
+      - certificate:/certificate:ro
+    networks:
+      default:
+        aliases: [id.arcivo.test]
+    depends_on:
+      certificate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD', '/app/pocket-id', 'healthcheck']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
   playwright:
     profiles: [test]
     build:
@@ -70,9 +117,20 @@ services:
       dockerfile: ./apps/e2e/Dockerfile
     environment:
       BASE_URL: http://backend:3000
+      # Pocket ID only sends people back to https or localhost.
+      LOCALHOST_URL: http://localhost:3000
+      POCKET_ID_URL: https://id.arcivo.test:1411
+      POCKET_ID_API_KEY: e2e-only-api-key-0123456789
     depends_on:
       backend:
         condition: service_healthy
+      pocket-id:
+        condition: service_healthy
+    # Shares the network with the server, so that it is also on localhost.
+    network_mode: service:backend
     init: true
     # Chromium crashes on larger pages with Docker's default of 64 MB.
     shm_size: 1gb
+
+volumes:
+  certificate:

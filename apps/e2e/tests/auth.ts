@@ -19,6 +19,9 @@ export async function authorize(
   const response = await request.post('/api/v1/auth/login', { data: { email, password } });
   await expect(response).toBeOK();
   const { accessToken } = (await response.json()) as { accessToken: string };
+  // The access token stays valid. The session cookie has to go, because it would
+  // log in the browser that belongs to `request`.
+  await expect(await request.post('/api/v1/auth/logout')).toBeOK();
   return { Authorization: `Bearer ${accessToken}` };
 }
 
@@ -54,6 +57,7 @@ export async function logIn(page: Page, email: string, password: string): Promis
  */
 export async function logInAsNewUser(page: Page): Promise<{ Authorization: string }> {
   const { email, password } = await createUser(page.request);
+  const headers = await authorize(page.request, email, password);
   await logIn(page, email, password);
-  return authorize(page.request, email, password);
+  return headers;
 }
