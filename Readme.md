@@ -117,6 +117,31 @@ Stop the supporting containers with:
 docker compose down
 ```
 
+### Several checkouts on one machine
+
+Each checkout needs its own host ports, for example when two people share a
+development server or when working in several Git worktrees. Set them in the
+root `.env` of the second checkout:
+
+```env
+PORT=3100
+DB_PORT=5532
+REDIS_PORT=6479
+GOTENBERG_PORT=3101
+GOTENBERG_URL=http://localhost:3101
+```
+
+Point the frontend to the same backend port in `apps/frontend/.env`:
+
+```env
+PUBLIC_API_BASE_URL=http://localhost:3100/api
+```
+
+Vite picks the next free port for the frontend by itself. Docker Compose names
+containers after the checkout directory. If two checkouts have the same
+directory name, also set a different `COMPOSE_PROJECT_NAME` in one of the
+`.env` files. Otherwise they replace each other's containers.
+
 ## Production Compose example
 
 The production backend image is built from `apps/backend/Dockerfile`. Its

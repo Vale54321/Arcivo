@@ -1,15 +1,13 @@
 services:
   redis:
-    container_name: arcivo_redis
     image: valkey/valkey:9
     ports:
-      - 6379:6379
+      - '${REDIS_PORT:-6379}:6379'
     healthcheck:
       test: redis-cli ping || exit 1
     restart: unless-stopped
 
   database:
-    container_name: arcivo_postgres
     image: postgres:16
     environment:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
@@ -17,7 +15,7 @@ services:
       POSTGRES_DB: arcivo
       POSTGRES_INITDB_ARGS: --data-checksums
     ports:
-      - 5432:5432
+      - '${DB_PORT:-5432}:5432'
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
     restart: unless-stopped
@@ -28,13 +26,12 @@ services:
       retries: 5
 
   backend:
-    container_name: arcivo_backend
     build:
       context: .
       dockerfile: ./apps/backend/Dockerfile
       target: dev
     ports:
-      - 3000:3000
+      - '${PORT:-3000}:3000'
     depends_on:
       - database
       - redis
@@ -55,6 +52,6 @@ services:
   gotenberg:
     image: gotenberg/gotenberg:8
     ports:
-      - 3001:3000
+      - '${GOTENBERG_PORT:-3001}:3000'
     environment:
       - API_TIMEOUT=300s
