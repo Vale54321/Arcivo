@@ -48,6 +48,25 @@ test('response contracts distinguish nullable and optional fields', () => {
   );
 });
 
+test('trashed documents may have no purge date', () => {
+  const trashed = {
+    id,
+    name: 'invoice.pdf',
+    size: 42,
+    mimeType: 'application/pdf',
+    fileCreatedAt: '2026-08-01T00:00:00.000Z',
+    createdAt: '2026-08-02T00:00:00.000Z',
+    hasThumbnail: false,
+    deletedAt: '2026-12-01T00:00:00.000Z',
+    purgeAt: null,
+  };
+  assert.deepEqual(contracts.trashedDocumentResponseSchema.parse(trashed), trashed);
+  assert.equal(
+    contracts.trashedDocumentResponseSchema.safeParse({ ...trashed, deletedAt: null }).success,
+    false,
+  );
+});
+
 test('enum and event contracts reject unknown literals', () => {
   assert.equal(contracts.documentUploadStatusSchema.safeParse('duplicate').success, true);
   assert.equal(contracts.documentUploadStatusSchema.safeParse('pending').success, false);

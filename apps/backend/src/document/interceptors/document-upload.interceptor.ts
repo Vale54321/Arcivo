@@ -49,15 +49,12 @@ export class DocumentUploadInterceptor implements NestInterceptor {
     }
 
     if (checksum) {
-      const duplicate = await this.service.getDocumentByChecksum(req.user.id, checksum);
-      if (duplicate) {
+      const existing = await this.service.resolveExistingUpload(req.user.id, checksum);
+      if (existing) {
         const tempPath = req.files?.documentData?.[0]?.path || undefined;
         if (tempPath) await this.deleteTempFile(tempPath);
         res.status(200);
-        return of<DocumentUploadResponse>({
-          status: 'duplicate',
-          id: duplicate.id,
-        });
+        return of<DocumentUploadResponse>(existing);
       }
     }
 

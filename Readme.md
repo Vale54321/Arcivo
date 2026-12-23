@@ -59,6 +59,10 @@ Gotenberg at `http://localhost:3001`. These can be overridden with `DB_HOST`,
 development to automatically sign in as the seeded `admin@example.com` account.
 It is unavailable when the backend runs with `NODE_ENV=production`.
 
+Deleted documents stay in the trash for `TRASH_RETENTION_DAYS` days (default:
+`30`) before they are deleted permanently. Set it to `0` to keep them until they
+are deleted manually. The setting also applies to production deployments.
+
 ### 2. Start the supporting services
 
 ```sh

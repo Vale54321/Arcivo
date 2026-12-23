@@ -7,6 +7,7 @@ import {
 	documentSearchResultsResponseSchema,
 	documentsResponseSchema,
 	documentUploadResponseSchema,
+	trashedDocumentsResponseSchema,
 	userResponseSchema,
 	usersResponseSchema
 } from '@arcivo/api-contracts';
@@ -17,6 +18,7 @@ import type {
 	DocumentDetails,
 	SearchResult,
 	ResetUserPasswordInput,
+	TrashedDocument,
 	UpdateUserInput,
 	UploadDocumentOptions,
 	UploadResult,
@@ -37,6 +39,7 @@ interface ResponseSchema<T> {
 
 const API_PATHS = {
 	documents: '/v1/document',
+	trash: '/v1/document/trash',
 	login: '/v1/auth/login',
 	developmentLogin: '/v1/auth/development-login',
 	users: '/v1/users',
@@ -130,8 +133,25 @@ export class ArcivoApi {
 		);
 	}
 
+	/** Moves the document to the trash. */
 	deleteDocument(id: string): Promise<void> {
 		return this.requestNoContent(`${API_PATHS.documents}/${encodeURIComponent(id)}`, {
+			method: 'DELETE'
+		});
+	}
+
+	getTrashedDocuments(): Promise<TrashedDocument[]> {
+		return this.request(trashedDocumentsResponseSchema, API_PATHS.trash);
+	}
+
+	restoreDocument(id: string): Promise<void> {
+		return this.requestNoContent(`${API_PATHS.trash}/${encodeURIComponent(id)}/restore`, {
+			method: 'POST'
+		});
+	}
+
+	deleteDocumentPermanently(id: string): Promise<void> {
+		return this.requestNoContent(`${API_PATHS.trash}/${encodeURIComponent(id)}`, {
 			method: 'DELETE'
 		});
 	}

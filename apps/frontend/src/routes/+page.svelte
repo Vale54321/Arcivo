@@ -247,10 +247,22 @@
 					uploadProgress = percent;
 				}
 			});
+			const reload = loadDocuments(false);
 			if (result.status === 'duplicate') {
 				uploadResults = [
 					...uploadResults,
 					{ msg: `"${file.name}" existiert bereits.`, type: 'info' }
+				];
+			} else if (result.status === 'restored') {
+				// The document keeps its old name, which can differ from the uploaded file.
+				await reload;
+				const name = docs.find((doc) => doc.id === result.id)?.name ?? file.name;
+				uploadResults = [
+					...uploadResults,
+					{
+						msg: `"${name}" wurde aus dem Papierkorb wiederhergestellt.`,
+						type: 'success'
+					}
 				];
 			} else {
 				thumbnailStates = { ...thumbnailStates, [result.id]: 'pending' };
@@ -259,7 +271,6 @@
 					{ msg: `"${file.name}" erfolgreich hochgeladen!`, type: 'success' }
 				];
 			}
-			void loadDocuments(false);
 		} catch (error) {
 			const msg =
 				error instanceof ApiError
@@ -304,9 +315,9 @@
 
 <ConfirmDialog
 	bind:open={confirmOpen}
-	title="Dokument löschen"
-	message={confirmDoc ? `„${confirmDoc.name}" wird unwiderruflich gelöscht.` : ''}
-	confirmLabel="Löschen"
+	title="In den Papierkorb verschieben"
+	message={confirmDoc ? `„${confirmDoc.name}" wird in den Papierkorb verschoben.` : ''}
+	confirmLabel="Verschieben"
 	loading={deleteLoading}
 	onConfirm={confirmDelete}
 	onCancel={() => {
