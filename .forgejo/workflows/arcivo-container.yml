@@ -17,6 +17,9 @@ on:
       - 'nx.json'
       - '.dockerignore'
       - '.forgejo/workflows/arcivo-container.yml'
+  # Required check for main. No path filter here: a pull request that does not
+  # match would never get the check and could never be merged.
+  pull_request:
   workflow_dispatch:
 
 env:
@@ -53,7 +56,9 @@ jobs:
           mkdir -p ./apps/backend/src/client
           cp -R ./apps/frontend/build/. ./apps/backend/src/client/
 
+      # Pull requests only build the image. Nothing is published for them.
       - name: Log in to container registry
+        if: forgejo.event_name != 'pull_request'
         uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
@@ -75,7 +80,7 @@ jobs:
         with:
           context: .
           file: ./apps/backend/Dockerfile
-          push: true
+          push: ${{ forgejo.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: |
             ${{ steps.meta.outputs.labels }}
