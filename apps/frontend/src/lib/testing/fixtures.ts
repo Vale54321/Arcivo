@@ -4,6 +4,9 @@ export function createDocument(overrides: Partial<Document> = {}): Document {
 	return {
 		id: '11111111-1111-4111-8111-111111111111',
 		name: 'Rechnung.pdf',
+		title: null,
+		documentDate: null,
+		tags: [],
 		size: 2048,
 		mimeType: 'application/pdf',
 		fileCreatedAt: '2026-08-01T12:00:00.000Z',

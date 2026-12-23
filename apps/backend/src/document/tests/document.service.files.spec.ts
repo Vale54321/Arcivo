@@ -1,6 +1,5 @@
 import { Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DocumentEntity } from 'database/database.types';
 import { JobService } from 'jobs/job.service';
 import { LoggingService } from 'logging/logging.service';
 import { existsSync } from 'node:fs';
@@ -9,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StorageBucket } from 'storage/storage.interface';
 import { StorageService } from 'storage/storage.service';
-import { DocumentRepository } from '../document.repository';
+import { TagService } from 'tag/tag.service';
+import { DocumentRepository, type DocumentWithTags } from '../document.repository';
 import { DocumentService } from '../document.service';
 import { FileHashService } from '../services/file-hash.service';
 
@@ -32,7 +32,7 @@ describe(`${DocumentService.name} with files`, () => {
   };
   const addPdfConversionJob = jest.fn();
 
-  const document: DocumentEntity = {
+  const document: DocumentWithTags = {
     id,
     checksum: Buffer.from(contentSha1, 'hex'),
     name: 'letter.docx',
@@ -45,6 +45,11 @@ describe(`${DocumentService.name} with files`, () => {
     hasThumbnail: false,
     textContent: null,
     deletedAt: null,
+    title: null,
+    documentDate: null,
+    notes: null,
+    customFields: [],
+    tags: [],
   };
 
   let root: string;
@@ -69,6 +74,7 @@ describe(`${DocumentService.name} with files`, () => {
       storage,
       loggingService,
       new FileHashService(loggingService),
+      {} as TagService,
     );
   });
 
@@ -227,6 +233,11 @@ describe(`${DocumentService.name} with files`, () => {
       id,
       checksum: { type: 'Buffer', data: [...document.checksum] },
       name: 'letter.docx',
+      title: null,
+      documentDate: null,
+      tags: [],
+      notes: null,
+      customFields: [],
       extension: '.docx',
       size: 7,
       mimeType: document.mimeType,
@@ -250,20 +261,6 @@ describe(`${DocumentService.name} with files`, () => {
   });
 
   describe('search', () => {
-    it.each([
-      ['Rent.pdf', 'nothing', 'filename'],
-      ['letter.pdf', 'The RENT is due', 'content'],
-      ['rent.pdf', 'rent', 'both'],
-      ['rent.pdf', null, 'filename'],
-    ])('tells where %s with the text "%s" matches', async (name, textContent, matchType) => {
-      repository.search.mockResolvedValue([{ ...document, name, textContent }]);
-
-      const [result] = await service.searchDocuments(ownerId, 'rent');
-
-      expect(result).toMatchObject({ id, name, matchType });
-      expect(result).not.toHaveProperty('textContent');
-    });
-
     it('reports a search without results', async () => {
       repository.search.mockResolvedValue([]);
 

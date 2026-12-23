@@ -127,7 +127,9 @@ describe('documents page', () => {
 			checksum: { type: 'Buffer', data: [1, 171] },
 			extension: '.docx',
 			ownerId: invoice.id,
-			textContent: 'Sehr geehrte Damen und Herren'
+			textContent: 'Sehr geehrte Damen und Herren',
+			notes: null,
+			customFields: []
 		});
 		await renderList();
 

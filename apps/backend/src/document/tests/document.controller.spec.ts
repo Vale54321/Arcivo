@@ -249,12 +249,12 @@ describe(DocumentController.name, () => {
         .patch(url(`/${id}`))
         .send(body);
 
-    await update({ name: 'renamed.pdf' }).expect(200);
-    for (const body of [{}, { name: ' ' }, { name: '../a.pdf' }, { ownerId: userId }]) {
+    await update({ title: ' Rent ' }).expect(200);
+    for (const body of [{}, { title: 'a\nb' }, { name: 'renamed.pdf' }, { ownerId: userId }]) {
       await update(body).expect(400);
     }
 
-    expect(service.updateDocument.mock.calls).toEqual([[userId, id, { name: 'renamed.pdf' }]]);
+    expect(service.updateDocument.mock.calls).toEqual([[userId, id, { title: 'Rent' }]]);
   });
 
   it('rejects ids that are not UUIDs', async () => {
