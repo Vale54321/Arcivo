@@ -4,6 +4,7 @@ import { ServeStaticModule } from '@nestjs/serve-static';
 import { AppConfigModule } from './config/config.module';
 import { DocumentModule } from './document/document.module';
 import { EventModule } from './events/event.module';
+import { TagModule } from './tag/tag.module';
 import { UserModule } from './user/user.module';
 import { AuthModule } from './auth/auth.module';
 
@@ -17,6 +18,7 @@ import { AuthModule } from './auth/auth.module';
     EventModule,
     AuthModule,
     DocumentModule,
+    TagModule,
     UserModule,
   ],
 })

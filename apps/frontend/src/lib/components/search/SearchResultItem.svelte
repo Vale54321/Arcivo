@@ -1,6 +1,11 @@
 <script lang="ts">
 	import type { Document, MatchType } from '$lib/api';
-	import { formatSize, mimeIcon } from '$lib/components/documents/document-formatters';
+	import DocumentTags from '$lib/components/documents/DocumentTags.svelte';
+	import {
+		displayTitle,
+		formatSize,
+		mimeIcon
+	} from '$lib/components/documents/document-formatters';
 	import { ActionItem } from '@arcivo/ui-components';
 
 	interface Props {
@@ -15,28 +20,29 @@
 
 	let Icon = $derived(mimeIcon(doc.mimeType));
 	let showContentBadge = $derived(matchType === 'content' || matchType === 'both');
+	let title = $derived(displayTitle(doc));
 	let titleParts = $derived.by(() => {
 		const term = searchTerm.trim();
-		if (!term) return [{ text: doc.name, highlighted: false }];
+		if (!term) return [{ text: title, highlighted: false }];
 
 		const parts: { text: string; highlighted: boolean }[] = [];
 		const expression = new RegExp(escapeRegExp(term), 'gi');
 		let lastIndex = 0;
 		let match: RegExpExecArray | null;
 
-		while ((match = expression.exec(doc.name))) {
+		while ((match = expression.exec(title))) {
 			if (match.index > lastIndex) {
-				parts.push({ text: doc.name.slice(lastIndex, match.index), highlighted: false });
+				parts.push({ text: title.slice(lastIndex, match.index), highlighted: false });
 			}
 			parts.push({ text: match[0], highlighted: true });
 			lastIndex = match.index + match[0].length;
 		}
 
-		if (lastIndex < doc.name.length) {
-			parts.push({ text: doc.name.slice(lastIndex), highlighted: false });
+		if (lastIndex < title.length) {
+			parts.push({ text: title.slice(lastIndex), highlighted: false });
 		}
 
-		return parts.length ? parts : [{ text: doc.name, highlighted: false }];
+		return parts.length ? parts : [{ text: title, highlighted: false }];
 	});
 
 	function escapeRegExp(value: string): string {
@@ -56,12 +62,24 @@
 				{part.text}
 			{/if}
 		{/each}
+		{#if doc.title}
+			<span class="block truncate text-xs text-neutral-500 dark:text-neutral-400">{doc.name}</span>
+		{/if}
 		{#snippet trailing()}
+			{#if doc.tags.length > 0}
+				<span class="hidden max-w-40 sm:block"><DocumentTags tags={doc.tags} max={1} /></span>
+			{/if}
 			{#if showContentBadge}
 				<span
 					class="rounded bg-red-100 px-1.5 py-0.5 font-mono text-xs text-red-600 dark:bg-red-950 dark:text-red-400"
 				>
 					Inhalt
+				</span>
+			{:else if matchType === 'metadata'}
+				<span
+					class="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
+				>
+					Metadaten
 				</span>
 			{/if}
 			<span class="text-xs text-neutral-400">{formatSize(doc.size)}</span>

@@ -1,10 +1,46 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
+import { ExpressionBuilder, Kysely, sql } from 'kysely';
+import type { DocumentCustomField, DocumentTagResponse } from '@arcivo/api-contracts';
 import { Database, DocumentEntity, NewDocument, DocumentUpdate } from 'database/database.types';
+import { containsPattern } from './utils/search-pattern';
 
 export type CreateDocumentDto = Omit<NewDocument, 'checksum'> & {
   checksum: string;
 };
+
+export type DocumentWithTags = DocumentEntity & { tags: DocumentTagResponse[] };
+
+export interface DocumentMetadataUpdate {
+  title?: string | null;
+  documentDate?: string | null;
+  notes?: string | null;
+  customFields?: DocumentCustomField[];
+  tagIds?: string[];
+}
+
+const SUMMARY_COLUMNS = [
+  'documents.id',
+  'documents.name',
+  'documents.title',
+  'documents.documentDate',
+  'documents.size',
+  'documents.mimeType',
+  'documents.fileCreatedAt',
+  'documents.createdAt',
+  'documents.hasThumbnail',
+] as const;
+
+const selectTags = (eb: ExpressionBuilder<Database, 'documents'>) =>
+  sql<DocumentTagResponse[]>`(
+    SELECT coalesce(
+      json_agg(json_build_object('id', tags.id, 'name', tags.name, 'color', tags.color)
+        ORDER BY lower(tags.name)),
+      '[]'
+    )
+    FROM document_tags
+    JOIN tags ON tags.id = document_tags.tag_id
+    WHERE document_tags.document_id = ${eb.ref('documents.id')}
+  )`.as('tags');
 
 @Injectable()
 export class DocumentRepository {
@@ -32,6 +68,7 @@ export class DocumentRepository {
     return await this.db
       .selectFrom('documents')
       .selectAll()
+      .select(selectTags)
       .where('id', '=', id)
       .where('ownerId', '=', ownerId)
       .where('deletedAt', 'is', null)
@@ -68,7 +105,8 @@ export class DocumentRepository {
   async findAll(ownerId: string) {
     return await this.db
       .selectFrom('documents')
-      .select(['id', 'name', 'size', 'mimeType', 'fileCreatedAt', 'createdAt', 'hasThumbnail'])
+      .select(SUMMARY_COLUMNS)
+      .select(selectTags)
       .where('ownerId', '=', ownerId)
       .where('deletedAt', 'is', null)
       .orderBy('fileCreatedAt', 'desc')
@@ -84,32 +122,86 @@ export class DocumentRepository {
       .executeTakeFirst();
   }
 
-  async updateForOwner(id: string, ownerId: string, data: DocumentUpdate) {
-    return await this.db
-      .updateTable('documents')
-      .set(data)
-      .where('id', '=', id)
-      .where('ownerId', '=', ownerId)
-      .where('deletedAt', 'is', null)
-      .returningAll()
-      .executeTakeFirst();
+  /** Returns false if the document does not exist, is in the trash or belongs to someone else. */
+  async updateMetadataForOwner(
+    id: string,
+    ownerId: string,
+    { tagIds, customFields, ...fields }: DocumentMetadataUpdate,
+  ): Promise<boolean> {
+    return await this.db.transaction().execute(async (trx) => {
+      const document = await trx
+        .selectFrom('documents')
+        .select('id')
+        .where('id', '=', id)
+        .where('ownerId', '=', ownerId)
+        .where('deletedAt', 'is', null)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!document) return false;
+
+      const update: DocumentUpdate = {
+        ...fields,
+        ...(customFields && { customFields: JSON.stringify(customFields) }),
+      };
+      if (Object.keys(update).length > 0) {
+        await trx.updateTable('documents').set(update).where('id', '=', id).execute();
+      }
+
+      if (tagIds) {
+        await trx.deleteFrom('documentTags').where('documentId', '=', id).execute();
+        if (tagIds.length > 0) {
+          await trx
+            .insertInto('documentTags')
+            .columns(['documentId', 'tagId'])
+            .expression((eb) =>
+              eb
+                .selectFrom('tags')
+                .select([eb.val(id).$castTo<string>().as('documentId'), 'tags.id as tagId'])
+                .where('tags.ownerId', '=', ownerId)
+                .where('tags.id', 'in', tagIds),
+            )
+            .execute();
+        }
+      }
+      return true;
+    });
   }
 
   async search(ownerId: string, query: string) {
-    const term = `%${query}%`;
+    const pattern = containsPattern(query);
     return await this.db
       .selectFrom('documents')
-      .select([
-        'id',
-        'name',
-        'size',
-        'mimeType',
-        'fileCreatedAt',
-        'createdAt',
-        'hasThumbnail',
-        'textContent',
+      .select(SUMMARY_COLUMNS)
+      .select(selectTags)
+      .select((eb) => [
+        eb
+          .or([eb('documents.title', 'ilike', pattern), eb('documents.name', 'ilike', pattern)])
+          .$castTo<boolean | null>()
+          .as('matchesName'),
+        eb('documents.textContent', 'ilike', pattern)
+          .$castTo<boolean | null>()
+          .as('matchesContent'),
       ])
-      .where((eb) => eb.or([eb('name', 'ilike', term), eb('textContent', 'ilike', term)]))
+      .where((eb) =>
+        eb.or([
+          eb('documents.title', 'ilike', pattern),
+          eb('documents.name', 'ilike', pattern),
+          eb('documents.textContent', 'ilike', pattern),
+          eb('documents.notes', 'ilike', pattern),
+          eb.exists(
+            eb
+              .selectFrom('documentTags')
+              .innerJoin('tags', 'tags.id', 'documentTags.tagId')
+              .whereRef('documentTags.documentId', '=', 'documents.id')
+              .where('tags.name', 'ilike', pattern)
+              .select('tags.id'),
+          ),
+          sql<boolean>`EXISTS (
+            SELECT 1 FROM jsonb_array_elements(${eb.ref('documents.customFields')}) AS field
+            WHERE field->>'name' ILIKE ${pattern} OR field->>'value' ILIKE ${pattern}
+          )`,
+        ]),
+      )
       .where('ownerId', '=', ownerId)
       .where('deletedAt', 'is', null)
       .orderBy('fileCreatedAt', 'desc')
@@ -119,7 +211,8 @@ export class DocumentRepository {
   async findTrashed(ownerId: string) {
     return await this.db
       .selectFrom('documents')
-      .select(['id', 'name', 'size', 'mimeType', 'fileCreatedAt', 'createdAt', 'hasThumbnail'])
+      .select(SUMMARY_COLUMNS)
+      .select(selectTags)
       .select((eb) => eb.ref('deletedAt').$notNull().as('deletedAt'))
       .where('ownerId', '=', ownerId)
       .where('deletedAt', 'is not', null)

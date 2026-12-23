@@ -31,6 +31,9 @@ test('response contracts distinguish nullable and optional fields', () => {
   const response = {
     id,
     name: 'invoice.pdf',
+    title: null,
+    documentDate: '2026-07-31',
+    tags: [{ id, name: 'Steuer', color: 'blue' }],
     size: 42,
     mimeType: 'application/pdf',
     fileCreatedAt: '2026-08-01T00:00:00.000Z',
@@ -40,6 +43,8 @@ test('response contracts distinguish nullable and optional fields', () => {
     extension: '.pdf',
     ownerId: id,
     textContent: null,
+    notes: null,
+    customFields: [{ name: 'Betrag', value: '42 €' }],
   };
   assert.deepEqual(contracts.documentResponseSchema.parse(response), response);
   assert.equal(
@@ -48,10 +53,46 @@ test('response contracts distinguish nullable and optional fields', () => {
   );
 });
 
+test('document metadata is normalized and validated', () => {
+  const schema = contracts.updateDocumentRequestSchema;
+  assert.deepEqual(schema.parse({ title: '  ', notes: ' a\nb ', tagIds: [id, id] }), {
+    title: null,
+    notes: 'a\nb',
+    tagIds: [id],
+  });
+  assert.deepEqual(schema.parse({ documentDate: null }), { documentDate: null });
+
+  const nul = String.fromCharCode(0);
+  for (const invalid of [
+    {},
+    { name: 'renamed.pdf' },
+    { title: 'two\nlines' },
+    { title: `a${nul}b` },
+    { title: 'x'.repeat(256) },
+    { documentDate: '2026-02-30' },
+    { documentDate: '0000-01-01' },
+    { documentDate: '2026-08-01T00:00:00Z' },
+    { customFields: [{ name: ' ', value: 'x' }] },
+  ]) {
+    assert.equal(schema.safeParse(invalid).success, false, JSON.stringify(invalid));
+  }
+  assert.equal(
+    contracts.createTagRequestSchema.safeParse({ name: ' ', color: 'blue' }).success,
+    false,
+  );
+  assert.equal(
+    contracts.createTagRequestSchema.safeParse({ name: 'Steuer', color: '#fff' }).success,
+    false,
+  );
+});
+
 test('trashed documents may have no purge date', () => {
   const trashed = {
     id,
     name: 'invoice.pdf',
+    title: null,
+    documentDate: '2026-07-31',
+    tags: [{ id, name: 'Steuer', color: 'blue' }],
     size: 42,
     mimeType: 'application/pdf',
     fileCreatedAt: '2026-08-01T00:00:00.000Z',

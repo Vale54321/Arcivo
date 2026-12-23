@@ -1,4 +1,18 @@
 import { File as FileIcon, FileImage, FileSpreadsheet, FileText } from '@lucide/svelte';
+import type { Document } from '$lib/api';
+
+/** The title set by the user, otherwise the original filename. */
+export function displayTitle(doc: Pick<Document, 'name' | 'title'>): string {
+	return doc.title ?? doc.name;
+}
+
+/** The date on the document if the user set one, otherwise the date of the file. */
+export function displayDate(doc: Pick<Document, 'documentDate' | 'fileCreatedAt'>): string {
+	// A date without time would be read as UTC, which can be another day here.
+	return new Date(
+		doc.documentDate ? `${doc.documentDate}T00:00` : doc.fileCreatedAt
+	).toLocaleDateString('de-DE');
+}
 
 export function mimeIcon(mimeType: string) {
 	if (mimeType.startsWith('image/')) return FileImage;

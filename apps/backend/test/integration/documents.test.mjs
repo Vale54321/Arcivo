@@ -7,7 +7,7 @@ import { ADMIN, createUser, logIn, request, startServer } from './server.mjs';
 
 // Valid bodies, so that a request can only fail because of the owner. A new
 // route with a body needs an entry here.
-const BODIES = { 'PATCH /v1/document/{id}': { name: 'taken-over.txt' } };
+const BODIES = { 'PATCH /v1/document/{id}': { title: 'Taken over' } };
 
 let server;
 let ada;
@@ -203,19 +203,27 @@ test('no document route works without a login', async (t) => {
 test('owners can change their own documents and move them to the trash', async () => {
   const { id } = await createProcessedDocument(ada);
 
+  const original = await getDocument(ada, id);
+
   const renamed = await request(server, 'PATCH', `/v1/document/${id}`, {
     token: ada.token,
-    json: { name: 'mietvertrag.txt' },
+    json: { title: ' Mietvertrag ' },
   });
   assert.equal(renamed.status, 200);
-  assert.equal((await getDocument(ada, id)).name, 'mietvertrag.txt');
+  assert.deepEqual(await getDocument(ada, id), { ...original, title: 'Mietvertrag' });
 
-  // The owner is not a field that can be changed.
-  const moved = await request(server, 'PATCH', `/v1/document/${id}`, {
-    token: ada.token,
-    json: { ownerId: bob.id },
-  });
-  assert.equal(moved.status, 400);
+  // The owner and the original file data are not fields that can be changed.
+  for (const json of [
+    { ownerId: bob.id },
+    { name: 'mietvertrag.txt' },
+    { fileCreatedAt: '2020-01-01T00:00:00.000Z' },
+  ]) {
+    const response = await request(server, 'PATCH', `/v1/document/${id}`, {
+      token: ada.token,
+      json,
+    });
+    assert.equal(response.status, 400, JSON.stringify(json));
+  }
 
   await moveToTrash(ada, id);
   assert.ok(!(await listIds(ada)).includes(id));

@@ -11,7 +11,7 @@
 
 	type MenuItem = {
 		name: string;
-		href?: '/documents/' | '/trash' | '/settings';
+		href?: '/documents/' | '/tags' | '/trash' | '/settings';
 		icon: LucideIcon;
 		soon?: boolean;
 	};
@@ -23,7 +23,7 @@
 			href: '/documents/'
 		},
 		{ name: 'Sammlungen', icon: FolderOpen, soon: true },
-		{ name: 'Tags', icon: Tag, soon: true },
+		{ name: 'Tags', icon: Tag, href: '/tags' },
 		{ name: 'Papierkorb', icon: Trash2, href: '/trash' }
 	];
 

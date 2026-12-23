@@ -4,13 +4,11 @@
 	import { tick } from 'svelte';
 	import { Search } from '@lucide/svelte';
 	import { api, ApiError, type Document, type SearchResult } from '$lib/api';
-	import { documentsResponseSchema } from '@arcivo/api-contracts';
 	import { Overlay } from '@arcivo/ui-components';
 	import { documentViewer, searchQuery } from '$lib/stores';
+	import { addRecentDocument, loadRecentDocuments } from '$lib/state/recent-documents';
 	import SearchResultItem from '$lib/components/search/SearchResultItem.svelte';
 
-	const RECENT_KEY = 'arcivo:recent';
-	const RECENT_MAX = 5;
 	const DEBOUNCE_MS = 300;
 
 	let searchOpen = $state(false);
@@ -33,22 +31,7 @@
 	}
 
 	function matchPriority(result: SearchResult): number {
-		return result.matchType === 'content' ? 1 : 0;
-	}
-
-	function loadRecent(): Document[] {
-		try {
-			return documentsResponseSchema.parse(JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]'));
-		} catch {
-			return [];
-		}
-	}
-
-	function saveRecent(doc: Document) {
-		const documents = loadRecent().filter((entry) => entry.id !== doc.id);
-		documents.unshift(doc);
-		localStorage.setItem(RECENT_KEY, JSON.stringify(documents.slice(0, RECENT_MAX)));
-		recentDocs = loadRecent();
+		return result.matchType === 'filename' || result.matchType === 'both' ? 0 : 1;
 	}
 
 	function onInput() {
@@ -86,7 +69,7 @@
 	}
 
 	function select(doc: Document | SearchResult) {
-		saveRecent(doc);
+		addRecentDocument(doc);
 		const term = query.trim();
 		const contentMatch =
 			'matchType' in doc && (doc.matchType === 'content' || doc.matchType === 'both');
@@ -108,7 +91,7 @@
 		results = [];
 		error = '';
 		highlighted = 0;
-		recentDocs = loadRecent();
+		recentDocs = loadRecentDocuments();
 		await tick();
 		searchInput?.focus();
 	}

@@ -3,6 +3,8 @@
 	import type { Document } from '$lib/api';
 	import { Button, Spinner } from '@arcivo/ui-components';
 	import DocumentThumbnail from './DocumentThumbnail.svelte';
+	import DocumentTags from './DocumentTags.svelte';
+	import { displayDate, displayTitle } from './document-formatters';
 
 	let {
 		docs,
@@ -58,7 +60,7 @@
 				>
 				<th
 					class="w-36 shrink-0 px-4 py-3 text-left text-xs font-medium tracking-wider text-neutral-400 uppercase dark:text-neutral-500"
-					>Erstellt am</th
+					>Datum</th
 				>
 				<th class="w-24 shrink-0 px-4 py-3"></th>
 			</tr>
@@ -144,9 +146,11 @@
 								</span>
 							{/if}
 						</td>
-						<td
-							class="min-w-0 flex-1 truncate px-4 py-3 font-medium text-neutral-800 dark:text-neutral-200"
-							>{doc.name}</td
+						<td class="min-w-0 flex-1 px-4 py-3 font-medium text-neutral-800 dark:text-neutral-200"
+							><span class="block truncate" title={displayTitle(doc)}>{displayTitle(doc)}</span
+							>{#if doc.tags.length > 0}<span class="mt-1 block"
+									><DocumentTags tags={doc.tags} max={4} /></span
+								>{/if}</td
 						>
 						<td class="w-28 shrink-0 px-4 py-3">
 							<span
@@ -156,9 +160,7 @@
 							</span>
 						</td>
 						<td class="w-24 shrink-0 px-4 py-3 text-neutral-500">{formatSize(doc.size)}</td>
-						<td class="w-36 shrink-0 px-4 py-3 text-neutral-500"
-							>{new Date(doc.fileCreatedAt).toLocaleDateString('de-DE')}</td
-						>
+						<td class="w-36 shrink-0 px-4 py-3 text-neutral-500">{displayDate(doc)}</td>
 						<td class="w-24 shrink-0 px-4 py-3">
 							<div
 								class="flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100"

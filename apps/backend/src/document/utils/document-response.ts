@@ -1,15 +1,26 @@
-import type { DocumentSummaryResponse } from '@arcivo/api-contracts';
+import type { DocumentSummaryResponse, DocumentTagResponse } from '@arcivo/api-contracts';
 import type { DocumentEntity } from 'database/database.types';
 
 type DocumentSummary = Pick<
   DocumentEntity,
-  'id' | 'name' | 'size' | 'mimeType' | 'fileCreatedAt' | 'createdAt' | 'hasThumbnail'
->;
+  | 'id'
+  | 'name'
+  | 'title'
+  | 'documentDate'
+  | 'size'
+  | 'mimeType'
+  | 'fileCreatedAt'
+  | 'createdAt'
+  | 'hasThumbnail'
+> & { tags: DocumentTagResponse[] };
 
 export function toSummaryResponse(document: DocumentSummary): DocumentSummaryResponse {
   return {
     id: document.id,
     name: document.name,
+    title: document.title,
+    documentDate: document.documentDate,
+    tags: document.tags,
     // PostgreSQL bigint values are strings by default; file sizes are safely
     // representable as JSON numbers for this application.
     size: Number(document.size),

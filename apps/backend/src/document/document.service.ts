@@ -6,6 +6,7 @@ import 'multer';
 import { BaseService } from 'logging/base.service';
 import { LoggingService } from 'logging/logging.service';
 import {
+  type DocumentMatchType,
   type DocumentResponse,
   type DocumentSearchResultResponse,
   type DocumentSummaryResponse,
@@ -15,13 +16,13 @@ import {
 } from '@arcivo/api-contracts';
 import { FileHashService } from './services/file-hash.service';
 import { getMimeType } from './utils/file-type';
-import { DocumentRepository } from './document.repository';
+import { DocumentRepository, type DocumentWithTags } from './document.repository';
 import { toSummaryResponse } from './utils/document-response';
 import { StorageService } from 'storage/storage.service';
 import { StorageBucket } from 'storage/storage.interface';
 import { basename, extname } from 'node:path';
 import { JobService } from 'jobs/job.service';
-import { DocumentEntity } from 'database/database.types';
+import { TagService } from 'tag/tag.service';
 
 @Injectable()
 export class DocumentService extends BaseService {
@@ -31,6 +32,7 @@ export class DocumentService extends BaseService {
     private storageService: StorageService,
     loggingService: LoggingService,
     private readonly fileHashService: FileHashService,
+    private readonly tagService: TagService,
   ) {
     super(loggingService);
   }
@@ -201,16 +203,11 @@ export class DocumentService extends BaseService {
       throw new BadRequestException('At least one document field is required');
     }
 
-    const { fileCreatedAt, ...metadata } = dto;
-    const document = await this.documentRepository.updateForOwner(id, ownerId, {
-      ...metadata,
-      ...(metadata.name && { name: metadata.name.trim() }),
-      ...(fileCreatedAt && { fileCreatedAt: new Date(fileCreatedAt) }),
-    });
-    if (!document) {
-      throw new NotFoundException(`Document ${id} not found`);
-    }
-    return this.toDocumentResponse(document);
+    if (dto.tagIds) await this.tagService.assertOwned(ownerId, dto.tagIds);
+
+    const updated = await this.documentRepository.updateMetadataForOwner(id, ownerId, dto);
+    if (!updated) throw new NotFoundException(`Document ${id} not found`);
+    return await this.getDocumentById(ownerId, id);
   }
 
   private async deleteTempFile(filePath: string): Promise<void> {
@@ -228,26 +225,19 @@ export class DocumentService extends BaseService {
     const term = query.trim();
     this.logger.log(`Searching documents for: "${query}"`);
 
-    const docs = await this.documentRepository.search(ownerId, query);
+    const docs = await this.documentRepository.search(ownerId, term);
 
-    if (!docs || docs.length === 0) {
+    if (docs.length === 0) {
       throw new NotFoundException(`No documents found for: "${term}"`);
     }
 
-    const normalizedTerm = term.toLowerCase();
+    return docs.map(({ matchesName, matchesContent, ...doc }) => {
+      let matchType: DocumentMatchType = 'metadata';
+      if (matchesName && matchesContent) matchType = 'both';
+      else if (matchesName) matchType = 'filename';
+      else if (matchesContent) matchType = 'content';
 
-    return docs.map((doc) => {
-      const isNameMatch = doc.name.toLowerCase().includes(normalizedTerm);
-      const isContentMatch = doc.textContent?.toLowerCase().includes(normalizedTerm) ?? false;
-
-      let matchType: 'filename' | 'content' | 'both' = 'content';
-      if (isNameMatch && isContentMatch) matchType = 'both';
-      else if (isNameMatch) matchType = 'filename';
-
-      return {
-        ...toSummaryResponse(doc),
-        matchType,
-      };
+      return { ...toSummaryResponse(doc), matchType };
     });
   }
 
@@ -259,13 +249,15 @@ export class DocumentService extends BaseService {
     }
   }
 
-  private toDocumentResponse(document: DocumentEntity): DocumentResponse {
+  private toDocumentResponse(document: DocumentWithTags): DocumentResponse {
     return {
       ...toSummaryResponse(document),
       checksum: document.checksum.toJSON(),
       extension: document.extension,
       ownerId: document.ownerId,
       textContent: document.textContent,
+      notes: document.notes,
+      customFields: document.customFields,
     };
   }
 }
