@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist';
-	import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+	import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 	import { api, type Document } from '$lib/api';
+	import { polyfillReadableStreamAsyncIterator } from '$lib/polyfills/readable-stream-async-iterator';
 	import { Spinner } from '@arcivo/ui-components';
 	import PdfPage from './pdf-viewer/PdfPage.svelte';
 	import PdfSearchPanel from './pdf-viewer/PdfSearchPanel.svelte';
@@ -64,7 +65,8 @@
 
 	async function loadDocument(): Promise<void> {
 		try {
-			const loadedPdfjs = await import('pdfjs-dist');
+			polyfillReadableStreamAsyncIterator();
+			const loadedPdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
 			loadedPdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 			const source = await loadSource();
 			pdfObjectUrl = URL.createObjectURL(source);

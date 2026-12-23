@@ -30,11 +30,22 @@
 				cause instanceof ApiError
 					? cause.status === 401
 						? 'E-Mail-Adresse oder Passwort ist falsch.'
-						: cause.message
+						: cause.status === 429
+							? rateLimitMessage(cause.payload)
+							: cause.message
 					: 'Die Anmeldung ist derzeit nicht verfügbar.';
 		} finally {
 			submitting = false;
 		}
+	}
+
+	function rateLimitMessage(payload: unknown): string {
+		const seconds = (payload as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds;
+		if (typeof seconds !== 'number') {
+			return 'Zu viele Anmeldeversuche. Bitte versuche es später erneut.';
+		}
+		const minutes = Math.ceil(seconds / 60);
+		return `Zu viele Anmeldeversuche. Bitte versuche es in ${minutes} ${minutes === 1 ? 'Minute' : 'Minuten'} erneut.`;
 	}
 
 	function keepLoginOpen(): void {}
