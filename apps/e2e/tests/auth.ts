@@ -22,23 +22,38 @@ export async function authorize(
   return { Authorization: `Bearer ${accessToken}` };
 }
 
+export interface TestUser {
+  email: string;
+  password: string;
+  displayName: string;
+}
+
+/** Creates a user with an empty library through the API. */
+export async function createUser(
+  request: APIRequestContext,
+  displayName = 'Erika Mustermann',
+): Promise<TestUser> {
+  const user = { email: `e2e-${randomUUID()}@example.com`, password: randomUUID(), displayName };
+  const admin = await authorize(request, ADMIN.email, ADMIN.password);
+  const created = await request.post('/api/v1/users', { headers: admin, data: user });
+  await expect(created).toBeOK();
+  return user;
+}
+
+/** Logs in through the login page and waits for the empty library. */
+export async function logIn(page: Page, email: string, password: string): Promise<void> {
+  await page.goto('/login/');
+  await submitLogin(page, email, password);
+  await expect(page.getByText('0 Dokumente gespeichert')).toBeVisible();
+}
+
 /**
  * Creates a user with an empty library and logs in through the login page. Every
  * test gets its own user, so tests can run at the same time. Returns the header
  * for API requests of this user.
  */
 export async function logInAsNewUser(page: Page): Promise<{ Authorization: string }> {
-  const email = `e2e-${randomUUID()}@example.com`;
-  const password = randomUUID();
-  const admin = await authorize(page.request, ADMIN.email, ADMIN.password);
-  const created = await page.request.post('/api/v1/users', {
-    headers: admin,
-    data: { email, password, displayName: 'Erika Mustermann' },
-  });
-  await expect(created).toBeOK();
-
-  await page.goto('/login/');
-  await submitLogin(page, email, password);
-  await expect(page.getByText('0 Dokumente gespeichert')).toBeVisible();
+  const { email, password } = await createUser(page.request);
+  await logIn(page, email, password);
   return authorize(page.request, email, password);
 }
