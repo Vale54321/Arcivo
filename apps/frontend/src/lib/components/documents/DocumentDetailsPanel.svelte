@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { X } from '@lucide/svelte';
 	import { Button, Spinner } from '@arcivo/ui-components';
-	import { api, type DocumentDetails } from '$lib/api';
+	import type { DocumentDetails } from '$lib/api';
 	import DocumentMetadataForm from './DocumentMetadataForm.svelte';
+	import { loadSavedDocument } from './metadata-autosave.svelte';
 
 	/** The metadata next to the open document. Use a new instance for every document. */
 	let {
@@ -20,7 +21,7 @@
 	let details = $state.raw(load());
 
 	function load(): Promise<DocumentDetails> {
-		return api.getDocument(documentId);
+		return loadSavedDocument(documentId);
 	}
 </script>
 

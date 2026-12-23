@@ -16,6 +16,7 @@
 	import DocumentsPageHeader from '$lib/components/documents/DocumentsPageHeader.svelte';
 	import DragDropOverlay from '$lib/components/documents/DragDropOverlay.svelte';
 	import UploadToastPanel from '$lib/components/documents/UploadToastPanel.svelte';
+	import { loadSavedDocument } from '$lib/components/documents/metadata-autosave.svelte';
 	import { updateRecentDocument } from '$lib/state/recent-documents';
 	import {
 		archiveFilename,
@@ -358,13 +359,13 @@
 		infoDoc = doc;
 		infoLoading = true;
 		try {
-			const full = await api.getDocument(doc.id);
+			const full = await loadSavedDocument(doc.id);
 			// The dialog may have been closed or show another document by now.
 			if (infoDoc?.id === doc.id) infoDoc = full;
 		} catch (error) {
 			console.error('Details konnten nicht geladen werden:', error);
 		} finally {
-			infoLoading = false;
+			if (infoDoc?.id === doc.id) infoLoading = false;
 		}
 	}
 

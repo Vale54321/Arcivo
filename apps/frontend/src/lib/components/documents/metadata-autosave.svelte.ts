@@ -4,6 +4,15 @@ export type SaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'failed';
 
 const TYPING_DELAY_MS = 600;
 
+/** Saves on the way, by document. They continue after their form is closed. */
+const runningSaves = new Map<string, Promise<void>>();
+
+/** Loads a document including changes that are still being saved. */
+export async function loadSavedDocument(id: string): Promise<DocumentDetails> {
+	await runningSaves.get(id);
+	return api.getDocument(id);
+}
+
 /**
  * Saves changes of one document shortly after they are made. Requests never
  * overlap, so an older value cannot overwrite a newer one. After an error the
@@ -37,7 +46,14 @@ export class MetadataAutosave {
 
 	flush(): Promise<void> {
 		clearTimeout(this.timer);
-		this.running ??= this.save().finally(() => (this.running = null));
+		if (!this.running) {
+			const save = this.save().finally(() => {
+				this.running = null;
+				if (runningSaves.get(this.documentId) === save) runningSaves.delete(this.documentId);
+			});
+			this.running = save;
+			runningSaves.set(this.documentId, save);
+		}
 		return this.running;
 	}
 
