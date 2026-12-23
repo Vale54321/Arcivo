@@ -34,6 +34,7 @@
     },
     "test:database": {
       "cache": true,
+      "dependsOn": ["build", "^test"],
       "inputs": ["default", "^production"]
     }
   },

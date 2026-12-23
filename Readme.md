@@ -121,6 +121,20 @@ Stop the supporting containers with:
 docker compose down
 ```
 
+## Integration tests
+
+The tests in `apps/backend/test/integration` start the built backend with real
+PostgreSQL and Valkey and send requests to its API. Above all they check that
+nobody can open, change or delete documents of another user. Docker is needed:
+
+```sh
+npx nx run backend:test:database
+```
+
+The document routes are read from the API description, so new routes are tested
+without extra work. Only a new route that needs a request body needs an entry in
+`BODIES` in `documents.test.mjs`.
+
 ## End-to-end tests
 
 The tests in `apps/e2e` use Arcivo like a person would: in Chromium, Firefox and
