@@ -20,6 +20,11 @@ export default defineConfig({
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], deviceScaleFactor: 2 } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'], deviceScaleFactor: 2 } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    // Phones: small touch screens. These are the desktop engines with the
+    // screen size and touch input of the device, not real phones.
+    { name: 'iphone', use: { ...devices['iPhone 17'] } },
+    { name: 'android', use: { ...devices['Pixel 10'] } },
   ],
 });

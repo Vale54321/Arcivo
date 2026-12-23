@@ -119,8 +119,9 @@ docker compose down
 
 ## End-to-end tests
 
-The tests in `apps/e2e` use Arcivo like a person would, in Chromium and WebKit
-(the engine behind Safari). They run against the production image with real
+The tests in `apps/e2e` use Arcivo like a person would: in Chromium, Firefox and
+WebKit (the engine behind Safari), and with the screen size and touch input of
+an iPhone and an Android phone. They run against the production image with real
 PostgreSQL, Valkey and Gotenberg. Docker, Node.js and `npm ci` in the project
 root are all you need:
 
