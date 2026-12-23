@@ -42,26 +42,22 @@ performance than working under `/mnt/c`.
 Create a `.env` file in the project root:
 
 ```env
-DB_PASSWORD=<PASSWORD>
-JWT_SECRET=<generate-with-openssl-rand-base64-48>
+ARCIVO_DB_PASSWORD=<PASSWORD>
+ARCIVO_JWT_SECRET=<generate-with-openssl-rand-base64-48>
 # Optional: automatically sign in as admin@example.com during local development.
-DEV_AUTO_AUTH_DEFAULT_ADMIN=true
+ARCIVO_DEV_AUTO_AUTH_DEFAULT_ADMIN=true
 ```
 
-`JWT_SECRET` must be a unique random value with at least 32 characters. The
+`ARCIVO_JWT_SECRET` must be a unique random value with at least 32 characters. The
 backend loads this root `.env` file when started from the `backend` directory.
 
 Development defaults connect to PostgreSQL and Valkey on `localhost` and to
-Gotenberg at `http://localhost:3001`. These can be overridden with `DB_HOST`,
-`DB_PORT`, `REDIS_HOST`, `REDIS_PORT`, and `GOTENBERG_URL` in `.env`.
+Gotenberg at `http://localhost:3001`. Every variable from
+[Configuration](#configuration) can be used in `.env` to change that.
 
-`DEV_AUTO_AUTH_DEFAULT_ADMIN` is disabled by default. Enable it only for local
+`ARCIVO_DEV_AUTO_AUTH_DEFAULT_ADMIN` is disabled by default. Enable it only for local
 development to automatically sign in as the seeded `admin@example.com` account.
 It is unavailable when the backend runs with `NODE_ENV=production`.
-
-Deleted documents stay in the trash for `TRASH_RETENTION_DAYS` days (default:
-`30`) before they are deleted permanently. Set it to `0` to keep them until they
-are deleted manually. The setting also applies to production deployments.
 
 ### 2. Start the supporting services
 
@@ -115,6 +111,10 @@ npm ci
 npm run dev
 ```
 
+The development server passes requests for `/api` on to the backend. Pages and
+API therefore have the same address, which the session cookie needs. If you
+already have an `apps/frontend/.env`, set `PUBLIC_API_BASE_URL=/api` in it.
+
 Stop the supporting containers with:
 
 ```sh
@@ -145,6 +145,9 @@ npx nx run backend:test:database
 The document routes are read from the API description, so new routes are tested
 without extra work. Only a new route that needs a request body needs an entry in
 `BODIES` in `documents.test.mjs`.
+
+The login with OpenID Connect is tested here against a small provider
+(`oidc-provider.mjs`) that can also give wrong answers, such as a forged token.
 
 ## End-to-end tests
 
@@ -177,6 +180,9 @@ The document tests upload the files in `apps/e2e/fixtures` and wait for the real
 conversion. Each of them creates its own user, so they can run at the same time.
 Tests of the conversion itself run in Chromium only, because it happens on the
 server.
+
+The login with OpenID Connect uses a real Pocket ID. `oidc.setup.ts` connects it
+on the settings page before all other tests.
 
 **When a pull request changes the UI, add a few of these screenshots to it as a
 comment.** If no test shows the changed page yet, add a `takeScreenshot` call.
@@ -220,22 +226,19 @@ services:
     restart: always
     environment:
       NODE_ENV: production
-      PORT: 3000
-      DB_HOST: database
-      DB_PORT: 5432
-      DB_PASSWORD: ${DB_PASSWORD}
-      DB_USERNAME: arcivo
-      DB_DATABASE: arcivo
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      GOTENBERG_URL: http://gotenberg:3000
-      JWT_SECRET: ${JWT_SECRET}
+      ARCIVO_DB_HOST: database
+      ARCIVO_DB_PASSWORD: ${ARCIVO_DB_PASSWORD}
+      ARCIVO_REDIS_HOST: redis
+      ARCIVO_JWT_SECRET: ${ARCIVO_JWT_SECRET}
+      ARCIVO_GOTENBERG_URL: http://gotenberg:3000
+      # Has to match the volume below. Otherwise documents are lost with the container.
+      ARCIVO_STORAGE_ROOT: /app/library
       # Number of reverse proxies in front of the backend, see below.
       # Warning: use 0 without a proxy. Otherwise clients can bypass the login limit.
-      TRUST_PROXY: 1
+      ARCIVO_TRUST_PROXY: 1
     volumes:
       - ./data/library:/app/library
-      - ./data/temp:/app/temp
+      - ./data/temp:/app/apps/backend/temp
     depends_on:
       database:
         condition: service_healthy
@@ -256,7 +259,7 @@ services:
     container_name: arcivo_postgres
     image: postgres:16
     environment:
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_PASSWORD: ${ARCIVO_DB_PASSWORD}
       POSTGRES_USER: arcivo
       POSTGRES_DB: arcivo
       POSTGRES_INITDB_ARGS: --data-checksums
@@ -287,6 +290,103 @@ networks:
     internal: true
 ```
 
+## Configuration
+
+By default, an administrator changes the settings in Arcivo under
+**Einstellungen → Server**. They apply at once, without a restart. A saved value
+wins over an environment variable, and an environment variable over the default.
+
+To configure Arcivo only with environment variables, for example to keep the
+configuration in Git, turn the settings page off:
+
+```yaml
+environment:
+  ARCIVO_UI_CONFIG_DISABLED: true
+  ARCIVO_PUBLIC_URL: https://arcivo.example.com
+  ARCIVO_TRASH_RETENTION_DAYS: 60
+```
+
+The page then shows all values but cannot change them, and saved values are
+ignored. Arcivo does not start if a value is invalid or a required one is
+missing.
+
+| Variable                             | Default                 | Meaning                                                                                |
+| ------------------------------------ | ----------------------- | -------------------------------------------------------------------------------------- |
+| `ARCIVO_PUBLIC_URL`                  |                         | Address of Arcivo in the browser. Needed for OpenID Connect.                           |
+| `ARCIVO_TRUST_PROXY`                 | `0`                     | Reverse proxies in front of Arcivo, [see below](#login-rate-limit-and-reverse-proxies) |
+| `ARCIVO_AUTH_PASSWORD_LOGIN_ENABLED` | `true`                  | Login with email and password. Administrators can always use it.                       |
+| `ARCIVO_AUTH_SESSION_DAYS`           | `7`                     | Days without use until people have to log in again                                     |
+| `ARCIVO_AUTH_ACCESS_TOKEN_TTL`       | `15m`                   | Lifetime of the access tokens. The app renews them.                                    |
+| `ARCIVO_OIDC_ENABLED`                | `false`                 | [Login with OpenID Connect](#login-with-openid-connect)                                |
+| `ARCIVO_OIDC_NAME`                   | `OpenID Connect`        | Name of the provider on the login button                                               |
+| `ARCIVO_OIDC_ISSUER_URL`             |                         | Address of the provider, exactly as it states it                                       |
+| `ARCIVO_OIDC_CLIENT_ID`              |                         |                                                                                        |
+| `ARCIVO_OIDC_CLIENT_SECRET`          |                         | Empty for a public client                                                              |
+| `ARCIVO_OIDC_SCOPES`                 | `openid profile email`  |                                                                                        |
+| `ARCIVO_OIDC_AUTO_REGISTER`          | `false`                 | Create an account at the first login                                                   |
+| `ARCIVO_OIDC_ADMIN_GROUP`            |                         | Members of this group are administrators                                               |
+| `ARCIVO_TRASH_RETENTION_DAYS`        | `30`                    | Days until deleted documents are gone for good. `0` keeps them.                        |
+| `ARCIVO_GOTENBERG_URL`               | `http://localhost:3001` | Service that converts documents to PDF                                                 |
+
+Arcivo needs these before it can read its database. They are always environment
+variables:
+
+| Variable              | Default                                                         | Meaning                       |
+| --------------------- | --------------------------------------------------------------- | ----------------------------- |
+| `ARCIVO_JWT_SECRET`   | required                                                        | At least 32 random characters |
+| `ARCIVO_DB_PASSWORD`  | required                                                        |                               |
+| `ARCIVO_DB_HOST`      | `localhost`                                                     |                               |
+| `ARCIVO_DB_PORT`      | `5432`                                                          |                               |
+| `ARCIVO_DB_USERNAME`  | `arcivo`                                                        |                               |
+| `ARCIVO_DB_DATABASE`  | `arcivo`                                                        |                               |
+| `ARCIVO_REDIS_HOST`   | `localhost`                                                     |                               |
+| `ARCIVO_REDIS_PORT`   | `6379`                                                          |                               |
+| `ARCIVO_PORT`         | `3000`                                                          |                               |
+| `ARCIVO_STORAGE_ROOT` | `data/library` in the project, `/app/data/library` in the image | Folder for the documents      |
+
+`ARCIVO_JWT_SECRET` also encrypts the client secret in the database. After
+changing it, enter the client secret again.
+
+Earlier versions used names without `ARCIVO_`, such as `DB_HOST` or
+`TRUST_PROXY`. They still work, and the log names the new variable for each.
+A misspelled `ARCIVO_` variable is reported in the log too.
+
+### Login with OpenID Connect
+
+Arcivo works with every provider that supports OpenID Connect, such as Pocket
+ID, Authentik or Keycloak. With Pocket ID:
+
+1. In Arcivo, open **Einstellungen → Server** and enter the public address. It
+   should start with `https://`, because Pocket ID does not accept `http://`.
+2. Copy the callback URL shown there. In Pocket ID, create an OIDC client with
+   it. The callback URL is always
+   `<ARCIVO_PUBLIC_URL>/api/v1/auth/providers/oidc/callback`.
+3. Enter the issuer URL (the address of Pocket ID), client ID and secret in
+   Arcivo, press **Verbindung testen**, turn the login on and save.
+
+People who already have an account log in with their password once and link it
+under **Mein Konto**. Arcivo never does this by email address alone, because
+whoever can choose their address at the provider could take over an account. New
+people only get an account if automatic registration is on.
+
+For the administrator group, the provider has to send a `groups` claim. Add
+`groups` to the scopes. The last administrator always keeps the role.
+
+If the provider is down, administrators can still log in with their password.
+
+### Adding another kind of login
+
+Each kind of login is a class in `apps/backend/src/auth/providers`:
+
+- `PasswordAuthProvider`: checks what was typed into the login form. LDAP would
+  be another one of this kind.
+- `RedirectAuthProvider`: sends people to another website, like OpenID Connect.
+
+Implement one of the interfaces in `auth-provider.interface.ts`, add the class to
+`AUTH_PROVIDER_CLASSES`, and its settings to `libs/api-contracts/src/settings.ts`.
+Sessions, linked accounts, the login page, the environment variables and storing
+the settings then work without further code.
+
 ### Login rate limit and reverse proxies
 
 After 5 failed logins for one account, or 30 failed logins in total, a client
@@ -294,13 +394,13 @@ address is blocked from logging in for up to 15 minutes. The counters are stored
 in Valkey.
 
 Behind a reverse proxy, the backend only sees the address of the proxy. Set
-`TRUST_PROXY` so that it reads the client address from `X-Forwarded-For`.
+`ARCIVO_TRUST_PROXY` so that it reads the client address from `X-Forwarded-For`.
 Otherwise all users share one limit, and one attacker can block everyone.
 
-- `TRUST_PROXY=1`: number of proxies in front of the backend
-- `TRUST_PROXY=172.20.0.0/16`: addresses or subnets of the proxies, separated by
+- `ARCIVO_TRUST_PROXY=1`: number of proxies in front of the backend
+- `ARCIVO_TRUST_PROXY=172.20.0.0/16`: addresses or subnets of the proxies, separated by
   commas
-- `TRUST_PROXY=0` (default): no proxy, ignore the header
+- `ARCIVO_TRUST_PROXY=0` (default): no proxy, ignore the header
 
 Only set it if clients cannot reach the backend directly. Otherwise they can
 forge the header and bypass the limit.

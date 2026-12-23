@@ -71,7 +71,11 @@ suite and the end-to-end tests in all browsers on every pull request, so do not 
   `@ApiAdminOnly()` or `@ApiAdminOrSelf()` for restricted routes.
 - Documents belong to a user. In user-facing code always filter by owner, e.g.
   `findByIdForOwner`. The unscoped `findById` is for background jobs.
-- New environment variables go into `src/config/config.schema.ts` and are read through `ConfigService`.
+- A new server setting goes into the catalog in `libs/api-contracts/src/settings.ts`, with its texts in
+  the frontend's `setting-texts.ts`. It then has an `ARCIVO_` variable, is stored and appears on the
+  settings page. Read it with `SettingsService.get()` each time, because it can change at runtime.
+  Only what is needed before the database is available goes into `src/config/config.schema.ts`.
+- A new way to log in is a class in `src/auth/providers`; see `auth-provider.interface.ts`.
 - Tests are `*.spec.ts` files in the feature's `tests/` folder.
 
 ### Database
@@ -85,7 +89,7 @@ suite and the end-to-end tests in all browsers on every pull request, so do not 
 
 Upload → `gotenberg-conversion` job (PDF/A) → `thumbnail-processing` and `text-extraction` jobs.
 Jobs carry only the document ID, and processors are in `src/jobs/processors`. Files are stored through
-`StorageService` in the buckets `upload`, `archive` and `thumbs` under `STORAGE_ROOT` (default:
+`StorageService` in the buckets `upload`, `archive` and `thumbs` under `ARCIVO_STORAGE_ROOT` (default:
 `data/library` in the repository root). The frontend learns about finished thumbnails through
 server-sent events from `EventService`.
 

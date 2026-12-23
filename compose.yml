@@ -12,7 +12,7 @@ services:
     container_name: arcivo_postgres
     image: postgres:16
     environment:
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_PASSWORD: ${ARCIVO_DB_PASSWORD:-${DB_PASSWORD:-}}
       POSTGRES_USER: arcivo
       POSTGRES_DB: arcivo
       POSTGRES_INITDB_ARGS: --data-checksums
@@ -38,13 +38,11 @@ services:
     depends_on:
       - database
       - redis
+    # Passes on every ARCIVO_ variable, so that none has to be listed here.
+    env_file: .env
     environment:
       - NODE_ENV=development
-      - DB_PASSWORD=${DB_PASSWORD}
-      - JWT_SECRET=${JWT_SECRET}
-      - DEV_AUTO_AUTH_DEFAULT_ADMIN=${DEV_AUTO_AUTH_DEFAULT_ADMIN:-false}
-      - TRASH_RETENTION_DAYS=${TRASH_RETENTION_DAYS:-30}
-      - STORAGE_ROOT=/app/data/library
+      - ARCIVO_STORAGE_ROOT=/app/data/library
     volumes:
       - ./apps/backend/src:/app/apps/backend/src
       - ./libs/api-contracts/src:/app/libs/api-contracts/src
