@@ -247,16 +247,20 @@
 					uploadProgress = percent;
 				}
 			});
+			const reload = loadDocuments(false);
 			if (result.status === 'duplicate') {
 				uploadResults = [
 					...uploadResults,
 					{ msg: `"${file.name}" existiert bereits.`, type: 'info' }
 				];
 			} else if (result.status === 'restored') {
+				// The document keeps its old name, which can differ from the uploaded file.
+				await reload;
+				const name = docs.find((doc) => doc.id === result.id)?.name ?? file.name;
 				uploadResults = [
 					...uploadResults,
 					{
-						msg: `"${file.name}" wurde aus dem Papierkorb wiederhergestellt.`,
+						msg: `"${name}" wurde aus dem Papierkorb wiederhergestellt.`,
 						type: 'success'
 					}
 				];
@@ -267,7 +271,6 @@
 					{ msg: `"${file.name}" erfolgreich hochgeladen!`, type: 'success' }
 				];
 			}
-			void loadDocuments(false);
 		} catch (error) {
 			const msg =
 				error instanceof ApiError

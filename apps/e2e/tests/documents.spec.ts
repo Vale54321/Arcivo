@@ -142,7 +142,8 @@ test('moves a document to the trash and restores it on upload', async ({
   // The trash still shows the preview, but the document cannot be opened.
   await expectDocumentStatus(page, headers, id, ['', '/file', '/archive'], 404);
 
-  await upload(page, fixture('notizen.md'));
+  // The document is recognized by its content and keeps its name.
+  await upload(page, fixture('notizen.md', 'kopie.md'));
   await expect(
     page.getByText('"notizen.md" wurde aus dem Papierkorb wiederhergestellt.'),
   ).toBeVisible();
