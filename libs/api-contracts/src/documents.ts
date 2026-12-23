@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isoDateTimeSchema, uuidSchema } from './common';
 
-export const DOCUMENT_UPLOAD_STATUSES = ['created', 'duplicate'] as const;
+export const DOCUMENT_UPLOAD_STATUSES = ['created', 'duplicate', 'restored'] as const;
 export const documentUploadStatusSchema = z.enum(DOCUMENT_UPLOAD_STATUSES);
 export type DocumentUploadStatus = z.infer<typeof documentUploadStatusSchema>;
 
@@ -57,6 +57,16 @@ export type DocumentResponse = z.infer<typeof documentResponseSchema>;
 
 export const documentsResponseSchema = z.array(documentSummaryResponseSchema);
 export type DocumentsResponse = z.infer<typeof documentsResponseSchema>;
+
+export const trashedDocumentResponseSchema = documentSummaryResponseSchema.extend({
+  deletedAt: isoDateTimeSchema,
+  /** When the document is deleted permanently; null without automatic cleanup. */
+  purgeAt: isoDateTimeSchema.nullable(),
+});
+export type TrashedDocumentResponse = z.infer<typeof trashedDocumentResponseSchema>;
+
+export const trashedDocumentsResponseSchema = z.array(trashedDocumentResponseSchema);
+export type TrashedDocumentsResponse = z.infer<typeof trashedDocumentsResponseSchema>;
 
 export const documentSearchQuerySchema = z
   .object({

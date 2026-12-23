@@ -59,6 +59,10 @@ Gotenberg at `http://localhost:3001`. These can be overridden with `DB_HOST`,
 development to automatically sign in as the seeded `admin@example.com` account.
 It is unavailable when the backend runs with `NODE_ENV=production`.
 
+Deleted documents stay in the trash for `TRASH_RETENTION_DAYS` days (default:
+`30`) before they are deleted permanently. Set it to `0` to keep them until they
+are deleted manually. The setting also applies to production deployments.
+
 ### 2. Start the supporting services
 
 ```sh
@@ -188,6 +192,9 @@ services:
       REDIS_PORT: 6379
       GOTENBERG_URL: http://gotenberg:3000
       JWT_SECRET: ${JWT_SECRET}
+      # Number of reverse proxies in front of the backend, see below.
+      # Warning: use 0 without a proxy. Otherwise clients can bypass the login limit.
+      TRUST_PROXY: 1
     volumes:
       - ./data/library:/app/library
       - ./data/temp:/app/temp
@@ -196,6 +203,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
+    networks:
+      - default
+      - converter
 
   redis:
     container_name: arcivo_redis
@@ -223,4 +233,53 @@ services:
 
   gotenberg:
     image: gotenberg/gotenberg:8
+    restart: unless-stopped
+    environment:
+      API_TIMEOUT: 300s
+      CHROMIUM_DENY_PRIVATE_IPS: 'true'
+      LIBREOFFICE_DENY_PRIVATE_IPS: 'true'
+      API_DISABLE_DOWNLOAD_FROM: 'true'
+      WEBHOOK_DISABLE: 'true'
+    networks:
+      - converter
+
+networks:
+  # Only connects the backend and Gotenberg, without internet access.
+  converter:
+    internal: true
 ```
+
+### Login rate limit and reverse proxies
+
+After 5 failed logins for one account, or 30 failed logins in total, a client
+address is blocked from logging in for up to 15 minutes. The counters are stored
+in Valkey.
+
+Behind a reverse proxy, the backend only sees the address of the proxy. Set
+`TRUST_PROXY` so that it reads the client address from `X-Forwarded-For`.
+Otherwise all users share one limit, and one attacker can block everyone.
+
+- `TRUST_PROXY=1`: number of proxies in front of the backend
+- `TRUST_PROXY=172.20.0.0/16`: addresses or subnets of the proxies, separated by
+  commas
+- `TRUST_PROXY=0` (default): no proxy, ignore the header
+
+Only set it if clients cannot reach the backend directly. Otherwise they can
+forge the header and bypass the limit.
+
+### Gotenberg security
+
+Uploaded HTML and Markdown files are rendered by the Chromium browser inside
+Gotenberg. By default it loads everything a document references, so an uploaded
+file could request internal services or cloud metadata. Keep these protections
+in every deployment:
+
+- `CHROMIUM_DENY_PRIVATE_IPS` and `LIBREOFFICE_DENY_PRIVATE_IPS` block requests
+  to private, loopback, and link-local addresses. Gotenberg ignores unknown
+  settings, so run `docker compose pull gotenberg` to make sure an old cached
+  image is not used.
+- `API_DISABLE_DOWNLOAD_FROM` and `WEBHOOK_DISABLE` turn off Gotenberg features
+  that make outbound requests and that Arcivo does not use.
+- The internal `converter` network keeps Gotenberg away from the database,
+  Valkey, and the internet. Images that a document loads from the internet are
+  therefore missing in the PDF; embedded images still work.

@@ -11,7 +11,7 @@
 
 	type MenuItem = {
 		name: string;
-		href?: '/documents/' | '/settings';
+		href?: '/documents/' | '/trash' | '/settings';
 		icon: LucideIcon;
 		soon?: boolean;
 	};
@@ -24,7 +24,7 @@
 		},
 		{ name: 'Sammlungen', icon: FolderOpen, soon: true },
 		{ name: 'Tags', icon: Tag, soon: true },
-		{ name: 'Papierkorb', icon: Trash2, soon: true }
+		{ name: 'Papierkorb', icon: Trash2, href: '/trash' }
 	];
 
 	function handleWindowKeydown(event: KeyboardEvent) {

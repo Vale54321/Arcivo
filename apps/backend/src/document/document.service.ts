@@ -16,6 +16,7 @@ import {
 import { FileHashService } from './services/file-hash.service';
 import { getMimeType } from './utils/file-type';
 import { DocumentRepository } from './document.repository';
+import { toSummaryResponse } from './utils/document-response';
 import { StorageService } from 'storage/storage.service';
 import { StorageBucket } from 'storage/storage.interface';
 import { basename, extname } from 'node:path';
@@ -55,11 +56,10 @@ export class DocumentService extends BaseService {
     this.logger.debug(`File checksum: ${checksum}`);
     this.logger.debug(`File created at: ${fileDate.toISOString()}`);
 
-    const duplicate = await this.documentRepository.findByChecksum(ownerId, checksum);
-    if (duplicate) {
-      this.logger.log(`Duplicate checksum hit for ${filename}: ${duplicate.id}`);
+    const existing = await this.resolveExistingUpload(ownerId, checksum);
+    if (existing) {
       await this.deleteTempFile(file.path);
-      return { status: 'duplicate', id: duplicate.id };
+      return existing;
     }
 
     try {
@@ -100,8 +100,27 @@ export class DocumentService extends BaseService {
     }
   }
 
-  async getDocumentByChecksum(ownerId: string, checksum: string): Promise<{ id: string } | null> {
-    return await this.documentRepository.findByChecksum(ownerId, checksum);
+  /**
+   * Answers an upload whose content is already stored. A matching document in
+   * the trash is restored instead of being reported as a duplicate.
+   */
+  async resolveExistingUpload(
+    ownerId: string,
+    checksum: string,
+  ): Promise<DocumentUploadResponse | null> {
+    const existing = await this.documentRepository.findByChecksum(ownerId, checksum);
+    if (!existing) return null;
+
+    if (
+      existing.deletedAt &&
+      (await this.documentRepository.restoreForOwner(existing.id, ownerId))
+    ) {
+      this.logger.log(`Restored document ${existing.id} from trash on repeated upload`);
+      return { status: 'restored', id: existing.id };
+    }
+
+    this.logger.log(`Duplicate checksum hit: ${existing.id}`);
+    return { status: 'duplicate', id: existing.id };
   }
 
   async getDocumentById(ownerId: string, id: string): Promise<DocumentResponse> {
@@ -111,7 +130,7 @@ export class DocumentService extends BaseService {
   }
 
   async getDocumentThumbnailPath(ownerId: string, id: string): Promise<string> {
-    const doc = await this.documentRepository.findByIdForOwner(id, ownerId);
+    const doc = await this.documentRepository.findThumbnailStateForOwner(id, ownerId);
     if (!doc) throw new NotFoundException(`Document ${id} not found`);
     if (!doc.hasThumbnail) {
       throw new NotFoundException(`Thumbnail for document ${id} not found`);
@@ -169,22 +188,8 @@ export class DocumentService extends BaseService {
   async getAllDocuments(ownerId: string): Promise<DocumentSummaryResponse[]> {
     this.logger.log('Fetching all documents');
     return (await this.documentRepository.findAll(ownerId)).map((document) =>
-      this.toSummaryResponse(document),
+      toSummaryResponse(document),
     );
-  }
-
-  async deleteDocument(ownerId: string, id: string): Promise<void> {
-    const doc = await this.documentRepository.findByIdForOwner(id, ownerId);
-    if (!doc) throw new NotFoundException('Document not found');
-
-    const deleted = await this.documentRepository.deleteForOwner(id, ownerId);
-    if (!deleted) throw new NotFoundException('Document not found');
-
-    await this.storageService.deleteFromBucket(id, doc.extension, StorageBucket.UPLOAD);
-    await this.storageService.deleteFromBucket(id, '.webp', StorageBucket.THUMBS);
-    await this.storageService.deleteFromBucket(id, '.pdf', StorageBucket.ARCHIVE);
-
-    this.logger.log(`Deleted document ${id} and associated files`);
   }
 
   async updateDocument(
@@ -240,7 +245,7 @@ export class DocumentService extends BaseService {
       else if (isNameMatch) matchType = 'filename';
 
       return {
-        ...this.toSummaryResponse(doc),
+        ...toSummaryResponse(doc),
         matchType,
       };
     });
@@ -254,25 +259,9 @@ export class DocumentService extends BaseService {
     }
   }
 
-  private toSummaryResponse(
-    document: Pick<
-      DocumentEntity,
-      'id' | 'name' | 'size' | 'mimeType' | 'fileCreatedAt' | 'createdAt' | 'hasThumbnail'
-    >,
-  ): DocumentSummaryResponse {
-    return {
-      ...document,
-      // PostgreSQL bigint values are strings by default; file sizes are safely
-      // representable as JSON numbers for this application.
-      size: Number(document.size),
-      fileCreatedAt: document.fileCreatedAt.toISOString(),
-      createdAt: document.createdAt.toISOString(),
-    };
-  }
-
   private toDocumentResponse(document: DocumentEntity): DocumentResponse {
     return {
-      ...this.toSummaryResponse(document),
+      ...toSummaryResponse(document),
       checksum: document.checksum.toJSON(),
       extension: document.extension,
       ownerId: document.ownerId,

@@ -8,6 +8,7 @@ export type {
 	MatchType,
 	SearchResult,
 	SerializedBuffer,
+	TrashedDocument,
 	UploadDocumentOptions,
 	UploadResult,
 	UploadStatus,
