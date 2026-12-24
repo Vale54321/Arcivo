@@ -35,12 +35,15 @@ import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import 'multer';
 import {
   documentPageQuerySchema,
+  documentTagCountsQuerySchema,
   documentSearchQuerySchema,
   documentUploadRequestSchema,
   idParamsSchema,
   updateDocumentRequestSchema,
   type DocumentPageQuery,
   type DocumentPageResponse,
+  type DocumentTagCountsQuery,
+  type DocumentTagCountsResponse,
   type DocumentResponse,
   type DocumentSearchQuery,
   type DocumentSearchResultResponse,
@@ -149,6 +152,21 @@ export class DocumentController {
     @Query(new ZodValidationPipe(documentPageQuerySchema)) query: DocumentPageQuery,
   ): Promise<DocumentPageResponse> {
     return await this.service.filterDocuments(user.id, query);
+  }
+
+  @Get('filter/tags')
+  @ApiOperation({
+    summary: 'Count the tags of all documents that match the filters',
+    description: 'Takes the same filters as the list of documents. The most used tags come first.',
+  })
+  @ApiFilterQueries()
+  @ApiResponse({ status: 200, description: 'Tag counts returned' })
+  @ApiResponse({ status: 400, description: 'Invalid filter' })
+  async countTags(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodValidationPipe(documentTagCountsQuerySchema)) query: DocumentTagCountsQuery,
+  ): Promise<DocumentTagCountsResponse> {
+    return await this.service.countTags(user.id, query);
   }
 
   @Get('search')

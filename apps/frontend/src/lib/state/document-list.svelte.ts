@@ -1,4 +1,10 @@
-import { api, type Document, type DocumentFilter, type FilteredDocument } from '$lib/api';
+import {
+	api,
+	type Document,
+	type DocumentFilter,
+	type DocumentTagCounts,
+	type FilteredDocument
+} from '$lib/api';
 import {
 	type DocumentProcessing,
 	DOCUMENT_PAGE_SIZE,
@@ -14,6 +20,8 @@ export class DocumentListState {
 	docs = $state.raw<FilteredDocument[]>([]);
 	/** Matching documents on all pages. */
 	total = $state(0);
+	/** Tags of all matching documents. Null while they are unknown. */
+	tagCounts = $state.raw<DocumentTagCounts | null>(null);
 	/** The documents of a new filter are on the way. The old ones stay until then. */
 	loading = $state(true);
 	loadingMore = $state(false);
@@ -28,6 +36,7 @@ export class DocumentListState {
 	private filter: DocumentFilter = {};
 	private key: string | null = null;
 	private generation = 0;
+	private countGeneration = 0;
 	/** Previews that became ready, because an answer on the way may not know of them yet. */
 	private readonly thumbnails = new Set<string>();
 	/** Results of the processing that arrived since the last loading began, for the same reason. */
@@ -54,6 +63,7 @@ export class DocumentListState {
 	async reload(): Promise<void> {
 		const generation = (this.generation += 1);
 		const key = this.key;
+		void this.countTags();
 		const wanted = key === this.shownKey ? this.docs.length : 0;
 		this.failed = false;
 		this.loadingMore = false;
@@ -84,6 +94,13 @@ export class DocumentListState {
 		}
 	}
 
+	/** The page works without the counts, so an error only hides them. */
+	private async countTags(): Promise<void> {
+		const generation = (this.countGeneration += 1);
+		const counts = await api.getTagCounts(this.filter).catch(() => null);
+		if (generation === this.countGeneration) this.tagCounts = counts;
+	}
+
 	async loadMore(): Promise<void> {
 		if (!this.nextCursor || this.loading || this.loadingMore) return;
 		const generation = this.generation;
@@ -108,6 +125,7 @@ export class DocumentListState {
 		this.docs = this.docs.map((doc) =>
 			doc.id === changed.id ? { ...changed, matchType: doc.matchType } : doc
 		);
+		void this.countTags();
 	}
 
 	markThumbnailReady(id: string): void {
@@ -142,6 +160,7 @@ export class DocumentListState {
 		if (docs.length === this.docs.length) return;
 		this.docs = docs;
 		this.total -= 1;
+		void this.countTags();
 		// The next page continues after a document that still exists.
 		if (this.nextCursor === id) {
 			this.nextCursor = docs.at(-1)?.id ?? null;
@@ -162,6 +181,8 @@ export class DocumentListState {
 		this.nextCursor = null;
 		this.thumbnails.clear();
 		this.results.clear();
+		this.countGeneration += 1;
+		this.tagCounts = null;
 		this.filter = {};
 		this.key = null;
 	}

@@ -11,6 +11,7 @@ import {
 	type Document,
 	type DocumentDetails,
 	type DocumentPage,
+	type Tag,
 	type UploadResult
 } from '$lib/api';
 import { clearAccessToken, setAccessToken } from '$lib/auth';
@@ -302,6 +303,58 @@ describe('documents page', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 		// The click did not open the document.
 		expect(get(documentViewer)).toBeNull();
+	});
+
+	describe('tags', () => {
+		const tag = (id: string, name: string): Tag => ({
+			id: `${id.repeat(8)}-1111-4111-8111-111111111111`,
+			name,
+			color: 'blue',
+			description: null,
+			documentCount: 2
+		});
+		const home = tag('a', 'Wohnung');
+		const energy = tag('b', 'Strom');
+		const getTagCounts = vi.spyOn(api, 'getTagCounts');
+
+		beforeEach(() => {
+			vi.spyOn(api, 'getTags').mockResolvedValue([home, energy]);
+			getTagCounts.mockResolvedValue({
+				tags: [
+					{ id: home.id, count: 2 },
+					{ id: energy.id, count: 1 }
+				],
+				untagged: 1
+			});
+		});
+
+		it('leads from a tag to the tags that its documents have as well', async () => {
+			await renderList();
+			await userEvent.click(await screen.findByRole('button', { name: 'Wohnung 2' }));
+
+			const narrow = within(await screen.findByRole('region', { name: 'Weiter eingrenzen' }));
+			expect(getTagCounts).toHaveBeenLastCalledWith({ tags: [home.id] });
+			expect(narrow.getAllByRole('button').map(({ textContent }) => textContent!.trim())).toEqual([
+				'Strom 1'
+			]);
+		});
+
+		it('gives a document its first tag', async () => {
+			vi.spyOn(api, 'getDocument').mockResolvedValue(letterDetails);
+			const update = vi
+				.spyOn(api, 'updateDocument')
+				.mockResolvedValue({ ...letterDetails, tags: [home] });
+			await renderList();
+
+			await userEvent.click(screen.getByRole('button', { name: 'Tag für „Brief.docx“ wählen' }));
+			await userEvent.click(screen.getByRole('combobox', { name: /Tags für/ }));
+			await userEvent.click(await screen.findByRole('option', { name: /Wohnung/ }));
+			await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+
+			await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			expect(update).toHaveBeenCalledWith(letter.id, { tagIds: [home.id] });
+			expect(within(row('Brief.docx')).getByText('Wohnung')).toBeTruthy();
+		});
 	});
 
 	describe('upload', () => {

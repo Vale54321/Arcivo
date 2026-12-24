@@ -2,8 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DocumentPage, FilteredDocument } from '$lib/api';
 import { DocumentListState } from './document-list.svelte';
 
-const { getDocumentPage } = vi.hoisted(() => ({ getDocumentPage: vi.fn() }));
-vi.mock('$lib/api', () => ({ api: { getDocumentPage } }));
+const { getDocumentPage, getTagCounts } = vi.hoisted(() => ({
+	getDocumentPage: vi.fn(),
+	getTagCounts: vi.fn(async (_filter: unknown) => ({ tags: [], untagged: 0 }))
+}));
+vi.mock('$lib/api', () => ({ api: { getDocumentPage, getTagCounts } }));
 
 const page = (ids: string[], nextCursor: string | null = null, total = ids.length) =>
 	({ items: ids.map((id) => ({ id }) as FilteredDocument), total, nextCursor }) as DocumentPage;

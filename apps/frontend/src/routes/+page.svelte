@@ -25,6 +25,8 @@
 	import DragDropOverlay from '$lib/components/documents/DragDropOverlay.svelte';
 	import UploadToastPanel from '$lib/components/documents/UploadToastPanel.svelte';
 	import { loadSavedDocument } from '$lib/components/documents/metadata-autosave.svelte';
+	import TagBrowser from '$lib/components/tags/TagBrowser.svelte';
+	import DocumentTagsModal from '$lib/components/tags/DocumentTagsModal.svelte';
 	import FilterBar from '$lib/components/filters/FilterBar.svelte';
 	import {
 		describeFilter,
@@ -65,6 +67,7 @@
 	let deleteLoading = $state(false);
 	let ctxMenu = $state<{ x: number; y: number; doc: Document } | null>(null);
 	let infoDoc = $state<Document | DocumentDetails | null>(null);
+	let tagsDoc = $state.raw<Document | null>(null);
 	let infoLoading = $state(false);
 
 	// The URL holds the filter, so that reloading, going back and sharing a link work.
@@ -396,6 +399,13 @@
 
 <FilterBar {filter} {resultLabel} loading={documentList.loading} onChange={setFilter} />
 
+<TagBrowser
+	{filter}
+	counts={documentList.tagCounts}
+	total={documentList.total}
+	onChange={setFilter}
+/>
+
 {#if documentList.failed}
 	<div
 		class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
@@ -457,6 +467,7 @@
 			onDownloadArchive={downloadArchive}
 			onDownloadOriginal={downloadOriginal}
 			onDelete={promptDelete}
+			onEditTags={(doc) => (tagsDoc = doc)}
 			onSelectTag={addTag}
 			onClearFilter={() => setFilter({ sort: filter.sort })}
 		/>
@@ -465,6 +476,7 @@
 			docs={documentList.docs}
 			loading={showSkeleton}
 			{filtered}
+			sort={filter.sort ?? DEFAULT_DOCUMENT_SORT}
 			{mimeIcon}
 			{formatSize}
 			{truncateFilename}
@@ -474,6 +486,7 @@
 			onDownloadArchive={downloadArchive}
 			onDownloadOriginal={downloadOriginal}
 			onDelete={promptDelete}
+			onEditTags={(doc) => (tagsDoc = doc)}
 			onSelectTag={addTag}
 			onClearFilter={() => setFilter({ sort: filter.sort })}
 		/>
@@ -484,6 +497,7 @@
 	state={ctxMenu}
 	onClose={closeContextMenu}
 	onOpenArchive={openArchive}
+	onEditTags={(doc) => (tagsDoc = doc)}
 	onDownloadArchive={downloadArchive}
 	onDownloadOriginal={downloadOriginal}
 	onOpenInfo={openInfo}
@@ -497,6 +511,10 @@
 	{uploadResults}
 	onDismiss={removeUploadResult}
 />
+
+{#if tagsDoc}
+	<DocumentTagsModal doc={tagsDoc} onSaved={onDocumentSaved} onClose={() => (tagsDoc = null)} />
+{/if}
 
 <DocumentInfoModal
 	{infoDoc}

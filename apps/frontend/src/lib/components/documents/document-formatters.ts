@@ -1,6 +1,6 @@
 import { File as FileIcon, FileImage, FileSpreadsheet, FileText } from '@lucide/svelte';
 import type { DocumentTaskType } from '@arcivo/api-contracts';
-import type { Document } from '$lib/api';
+import type { Document, DocumentSort } from '$lib/api';
 
 /** The title set by the user, otherwise the original filename. */
 export function displayTitle(doc: Pick<Document, 'name' | 'title'>): string {
@@ -13,6 +13,30 @@ export function displayDate(doc: Pick<Document, 'documentDate' | 'fileCreatedAt'
 	return new Date(
 		doc.documentDate ? `${doc.documentDate}T00:00` : doc.fileCreatedAt
 	).toLocaleDateString('de-DE');
+}
+
+/**
+ * Headings such as "März 2026" for a list in the order of a date, by the ID of
+ * the first document of each month.
+ */
+export function monthHeadings(
+	docs: Pick<Document, 'id' | 'documentDate' | 'fileCreatedAt' | 'createdAt'>[],
+	sort: DocumentSort
+): Map<string, string> {
+	const headings = new Map<string, string>();
+	if (!sort.startsWith('date') && !sort.startsWith('uploaded')) return headings;
+	let previous = '';
+	for (const doc of docs) {
+		const date = sort.startsWith('uploaded')
+			? doc.createdAt
+			: doc.documentDate
+				? `${doc.documentDate}T00:00`
+				: doc.fileCreatedAt;
+		const month = new Date(date).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+		if (month !== previous) headings.set(doc.id, month);
+		previous = month;
+	}
+	return headings;
 }
 
 export function mimeIcon(mimeType: string) {

@@ -165,6 +165,19 @@ export const documentPageQuerySchema = z
   );
 export type DocumentPageQuery = z.infer<typeof documentPageQuerySchema>;
 
+/** The same filters as for the documents, without anything about pages. */
+export const documentTagCountsQuerySchema = documentPageQuerySchema.transform(
+  ({ cursor: _cursor, limit: _limit, ...query }) => query,
+);
+export type DocumentTagCountsQuery = z.infer<typeof documentTagCountsQuerySchema>;
+
+/** How the documents of a filter can be narrowed down further. */
+export const documentTagCountsResponseSchema = z.object({
+  tags: z.array(z.object({ id: uuidSchema, count: z.number().int().positive() })),
+  untagged: z.number().int().nonnegative(),
+});
+export type DocumentTagCountsResponse = z.infer<typeof documentTagCountsResponseSchema>;
+
 export const filteredDocumentResponseSchema = documentSummaryResponseSchema.extend({
   /** Where the text was found; null without a text search. */
   matchType: documentMatchTypeSchema.nullable(),

@@ -3,6 +3,7 @@
 		ArrowDown,
 		ArrowUp,
 		Archive,
+		Plus,
 		Download,
 		EllipsisVertical,
 		Trash2,
@@ -15,7 +16,7 @@
 	import DocumentThumbnail from './DocumentThumbnail.svelte';
 	import ProcessingFailure from './ProcessingFailure.svelte';
 	import DocumentTags from './DocumentTags.svelte';
-	import { displayDate, displayTitle } from './document-formatters';
+	import { displayDate, displayTitle, monthHeadings } from './document-formatters';
 
 	let {
 		docs,
@@ -32,6 +33,7 @@
 		onDownloadArchive,
 		onDownloadOriginal,
 		onDelete,
+		onEditTags,
 		onSelectTag,
 		onClearFilter
 	}: {
@@ -49,9 +51,12 @@
 		onDownloadArchive: (doc: Document) => void;
 		onDownloadOriginal: (doc: Document) => void;
 		onDelete: (doc: Document, e: MouseEvent) => void;
+		onEditTags: (doc: Document) => void;
 		onSelectTag: (tag: DocumentTag) => void;
 		onClearFilter: () => void;
 	} = $props();
+
+	let headings = $derived(monthHeadings(docs, sort));
 
 	/** The first click sorts names upwards, but shows the newest and largest documents first. */
 	function toggleSort(column: 'title' | 'size' | 'date') {
@@ -168,6 +173,17 @@
 				</tr>
 			{:else}
 				{#each docs as doc (doc.id)}
+					{#if headings.has(doc.id)}
+						<tr
+							class="block border-b border-neutral-100 bg-neutral-50/70 dark:border-neutral-800/60 dark:bg-neutral-950/40"
+						>
+							<th
+								scope="rowgroup"
+								class="block px-4 py-2 text-left text-sm font-semibold text-neutral-700 dark:text-neutral-300"
+								>{headings.get(doc.id)}</th
+							>
+						</tr>
+					{/if}
 					<tr
 						class="group flex cursor-pointer items-center border-b border-neutral-100 transition-colors hover:bg-neutral-50 dark:border-neutral-800/60 dark:hover:bg-neutral-800/40"
 						onclick={() => onOpenArchive(doc)}
@@ -222,6 +238,18 @@
 								<div class="mt-1">
 									<DocumentTags tags={doc.tags} max={4} onSelect={onSelectTag} />
 								</div>
+							{:else}
+								<button
+									type="button"
+									onclick={(event) => {
+										event.stopPropagation();
+										onEditTags(doc);
+									}}
+									aria-label={`Tag für „${displayTitle(doc)}“ wählen`}
+									class="inline-flex min-h-6 cursor-pointer items-center gap-1 rounded text-xs font-medium text-neutral-500 outline-none hover:text-neutral-900 hover:underline focus-visible:ring-2 focus-visible:ring-red-500 dark:text-neutral-400 dark:hover:text-neutral-100"
+								>
+									<Plus size={13} aria-hidden="true" /> Tag
+								</button>
 							{/if}
 						</td>
 						<td class="w-28 shrink-0 px-4 py-3 max-sm:hidden">

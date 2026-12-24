@@ -1,15 +1,6 @@
 <script lang="ts">
 	import { getSidebarContext } from '$lib/state/sidebar.svelte';
-	import {
-		Bookmark,
-		Files,
-		FolderOpen,
-		Settings,
-		Tag,
-		Trash2,
-		X,
-		type LucideIcon
-	} from '@lucide/svelte';
+	import { Bookmark, Files, Settings, Tag, Trash2, X, type LucideIcon } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import {
@@ -37,7 +28,6 @@
 			icon: Files,
 			href: '/documents/'
 		},
-		{ name: 'Sammlungen', icon: FolderOpen, soon: true },
 		{ name: 'Tags', icon: Tag, href: '/tags' },
 		{ name: 'Papierkorb', icon: Trash2, href: '/trash' }
 	];

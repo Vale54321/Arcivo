@@ -9,6 +9,8 @@ import {
   type DocumentMatchType,
   type DocumentPageQuery,
   type DocumentPageResponse,
+  type DocumentTagCountsQuery,
+  type DocumentTagCountsResponse,
   type DocumentResponse,
   type DocumentSearchResultResponse,
   type DocumentSummaryResponse,
@@ -285,6 +287,18 @@ export class DocumentService extends BaseService {
       total,
       nextCursor: ids.length > limit ? (pageIds.at(-1) ?? null) : null,
     };
+  }
+
+  async countTags(
+    ownerId: string,
+    { timeZone, ...filter }: DocumentTagCountsQuery,
+  ): Promise<DocumentTagCountsResponse> {
+    const [tags, untagged] = await Promise.all([
+      this.filterRepository.countTags(ownerId, filter, timeZone),
+      this.filterRepository.count(ownerId, { ...filter, untagged: true }, timeZone),
+    ]);
+    // PostgreSQL counts are bigint values, which pg returns as strings.
+    return { tags: tags.map(({ id, count }) => ({ id, count: Number(count) })), untagged };
   }
 
   private toSearchResult({

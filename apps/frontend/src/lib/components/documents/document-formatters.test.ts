@@ -1,11 +1,13 @@
 import { File, FileImage, FileSpreadsheet, FileText } from '@lucide/svelte';
 import { describe, expect, it } from 'vitest';
+import { createDocument } from '$lib/testing/fixtures';
 import {
 	archiveFilename,
 	describeFailure,
 	formatSize,
 	mimeIcon,
 	mimeLabel,
+	monthHeadings,
 	truncateFilename
 } from './document-formatters';
 
@@ -56,5 +58,18 @@ describe('document formatters', () => {
 	])('shortens %s to at most 20 characters', (name, expected) => {
 		expect(truncateFilename(name)).toBe(expected);
 		expect(truncateFilename(name).length).toBeLessThanOrEqual(20);
+	});
+});
+
+describe('monthHeadings', () => {
+	const doc = (id: string, documentDate: string) => createDocument({ id, documentDate });
+	const docs = [doc('a', '2026-03-31'), doc('b', '2026-03-01'), doc('c', '2025-03-01')];
+
+	it('marks the first document of every month', () => {
+		expect([...monthHeadings(docs, 'date-desc')]).toEqual([
+			['a', 'März 2026'],
+			['c', 'März 2025']
+		]);
+		expect(monthHeadings(docs, 'title-asc').size).toBe(0);
 	});
 });

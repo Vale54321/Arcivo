@@ -12,6 +12,7 @@ import {
 	authorizationUrlResponseSchema,
 	documentFilterToParams,
 	documentPageResponseSchema,
+	documentTagCountsResponseSchema,
 	documentResponseSchema,
 	documentSearchResultsResponseSchema,
 	documentUploadResponseSchema,
@@ -36,6 +37,7 @@ import type {
 	DocumentDetails,
 	DocumentFilter,
 	DocumentPage,
+	DocumentTagCounts,
 	DocumentPageOptions,
 	SavedSearch,
 	LinkedIdentity,
@@ -256,6 +258,17 @@ export class ArcivoApi {
 		return this.request(
 			documentPageResponseSchema,
 			`${API_PATHS.documents}/filter?${params.toString()}`
+		);
+	}
+
+	/** Counts the tags of all documents that match the filter. */
+	getTagCounts(filter: DocumentFilter): Promise<DocumentTagCounts> {
+		const params = documentFilterToParams(filter);
+		const { timeZone } = new Intl.DateTimeFormat().resolvedOptions();
+		if (timeZone) params.set('timeZone', timeZone);
+		return this.request(
+			documentTagCountsResponseSchema,
+			`${API_PATHS.documents}/filter/tags?${params.toString()}`
 		);
 	}
 

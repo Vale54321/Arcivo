@@ -82,6 +82,23 @@ export class DocumentFilterRepository {
     return Number(count);
   }
 
+  /** Tags of the matching documents, the most used first. */
+  async countTags(ownerId: string, filter: DocumentFilter, timeZone: string) {
+    return await this.db
+      .selectFrom('documentTags')
+      .innerJoin('tags', 'tags.id', 'documentTags.tagId')
+      .where(
+        'documentTags.documentId',
+        'in',
+        this.filtered(ownerId, filter, timeZone).select('documents.id'),
+      )
+      .select((eb) => ['tags.id', eb.fn.countAll().as('count')])
+      .groupBy('tags.id')
+      .orderBy('count', 'desc')
+      .orderBy((eb) => eb.fn('lower', ['tags.name']))
+      .execute();
+  }
+
   /**
    * Loads the documents in the order of the IDs. This is separate from
    * `findPage`, so that long texts are only compared for documents of the page.

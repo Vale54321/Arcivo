@@ -12,6 +12,7 @@ export type {
 	DocumentPage,
 	DocumentSort,
 	DocumentTag,
+	DocumentTagCounts,
 	DocumentType,
 	FilteredDocument,
 	LinkedIdentity,

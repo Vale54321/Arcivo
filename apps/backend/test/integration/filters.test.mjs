@@ -215,3 +215,35 @@ test('searches can be saved, renamed, changed and deleted', async () => {
   assert.equal((await api(ada, 'DELETE', path)).status, 204);
   assert.deepEqual((await api(ada, 'GET', '/v1/saved-searches')).body, []);
 });
+
+test('tags are counted within the filter and only for the owner', async () => {
+  const ada = await createUser(server, adminToken, 'Ada');
+  const bob = await createUser(server, adminToken, 'Bob');
+  const ids = await insert(ada, { rent: {}, power: {}, letter: {}, deleted: {} });
+  const tag = async (name) => (await api(ada, 'POST', '/v1/tags', { name, color: 'blue' })).body.id;
+  const [home, energy] = [await tag('Wohnung'), await tag('Strom')];
+  const setTags = (id, tagIds) => api(ada, 'PATCH', `/v1/document/${id}`, { tagIds });
+  await setTags(ids.rent, [home]);
+  await setTags(ids.power, [home, energy]);
+  await setTags(ids.deleted, [energy]);
+  await api(ada, 'DELETE', `/v1/document/${ids.deleted}`);
+
+  const counts = async (user, query = '') =>
+    (await api(user, 'GET', `/v1/document/filter/tags?${query}`)).body;
+  assert.deepEqual(await counts(ada), {
+    tags: [
+      { id: home, count: 2 },
+      { id: energy, count: 1 },
+    ],
+    untagged: 1,
+  });
+  assert.deepEqual(await counts(ada, `tags=${energy}`), {
+    tags: [
+      { id: energy, count: 1 },
+      { id: home, count: 1 },
+    ],
+    untagged: 0,
+  });
+  assert.deepEqual(await counts(bob, `tags=${home}`), { tags: [], untagged: 0 });
+  assert.equal((await api(ada, 'GET', '/v1/document/filter/tags?sort=name')).status, 400);
+});

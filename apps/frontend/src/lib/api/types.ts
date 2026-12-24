@@ -12,6 +12,7 @@ import type {
 	DocumentSearchResultResponse,
 	DocumentSort,
 	DocumentSummaryResponse,
+	DocumentTagCountsResponse,
 	DocumentTagResponse,
 	DocumentType,
 	DocumentUploadResponse,
@@ -42,6 +43,7 @@ export type TrashedDocument = TrashedDocumentResponse;
 export type SearchResult = DocumentSearchResultResponse;
 export type FilteredDocument = FilteredDocumentResponse;
 export type DocumentPage = DocumentPageResponse;
+export type DocumentTagCounts = DocumentTagCountsResponse;
 export type SavedSearch = SavedSearchResponse;
 export type CreateSavedSearchInput = CreateSavedSearchRequest;
 export type UpdateSavedSearchInput = UpdateSavedSearchRequest;
