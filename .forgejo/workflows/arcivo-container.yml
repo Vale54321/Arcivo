@@ -80,6 +80,8 @@ jobs:
         with:
           context: .
           file: ./apps/backend/Dockerfile
+          # Without a target, Docker builds the last stage, which is the development server.
+          target: production
           push: ${{ forgejo.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: |
