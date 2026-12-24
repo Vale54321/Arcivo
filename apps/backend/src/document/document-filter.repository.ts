@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Kysely, RawBuilder, sql } from 'kysely';
 import { DEFAULT_DOCUMENT_SORT, DOCUMENT_TYPES, type DocumentFilter } from '@arcivo/api-contracts';
 import { Database } from 'database/database.types';
-import { selectTags, SUMMARY_COLUMNS } from './document.columns';
+import { processingState, selectProcessing, selectTags, SUMMARY_COLUMNS } from './document.columns';
 import { containsPattern } from './utils/search-pattern';
 
 export type FilteredDocument = Awaited<
@@ -95,6 +95,7 @@ export class DocumentFilterRepository {
       .selectFrom('documents')
       .select(SUMMARY_COLUMNS)
       .select(selectTags)
+      .select(selectProcessing)
       .select([
         matches(
           (pattern) =>
@@ -191,7 +192,7 @@ export class DocumentFilterRepository {
         query.where('documents.size', '<=', filter.maxSize!),
       )
       .$if(filter.state !== undefined, (query) =>
-        query.where('documents.hasThumbnail', '=', filter.state === 'ready'),
+        query.where(processingState(), '=', filter.state!),
       );
   }
 }

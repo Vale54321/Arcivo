@@ -1,27 +1,31 @@
-import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { Processor } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Logger } from '@nestjs/common';
 import { StorageService } from 'storage/storage.service';
 import { DocumentRepository } from 'document/document.repository';
-import { ThumbnailJobData } from '../interfaces/job-data.interface';
+import { DocumentJobData } from '../interfaces/job-data.interface';
 import { StorageBucket } from 'storage/storage.interface';
 import { Poppler } from 'node-poppler';
 import { QUEUES } from '../job.constants';
+import { DocumentTaskService } from '../document-task.service';
+import { DocumentTaskProcessor } from './document-task.processor';
 
 @Processor(QUEUES.TEXT_EXTRACTION)
-export class TextExtractionProcessor extends WorkerHost {
-  private readonly logger = new Logger(TextExtractionProcessor.name);
+export class TextExtractionProcessor extends DocumentTaskProcessor {
+  protected readonly logger = new Logger(TextExtractionProcessor.name);
+  protected readonly type = 'text';
   private readonly poppler = new Poppler();
   constructor(
     private readonly documentRepository: DocumentRepository,
     private readonly storageService: StorageService,
+    taskService: DocumentTaskService,
   ) {
-    super();
+    super(taskService);
   }
 
-  async process(job: Job<ThumbnailJobData>): Promise<void> {
+  protected async run(job: Job<DocumentJobData>): Promise<void> {
     const { documentId } = job.data;
-    this.logger.log(`Processing thumbnail job ${job.id}: ${documentId}`);
+    this.logger.log(`Processing text extraction job ${job.id}: ${documentId}`);
     try {
       const { documentId } = job.data;
 

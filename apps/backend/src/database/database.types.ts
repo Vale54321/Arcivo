@@ -1,4 +1,10 @@
-import type { DocumentCustomField, DocumentFilter, TagColor } from '@arcivo/api-contracts';
+import type {
+  DocumentCustomField,
+  DocumentFilter,
+  DocumentTaskStatus,
+  DocumentTaskType,
+  TagColor,
+} from '@arcivo/api-contracts';
 import { ColumnType, Generated, GeneratedAlways, Insertable, Selectable, Updateable } from 'kysely';
 
 export interface DocumentTable {
@@ -112,6 +118,20 @@ export interface DocumentTagTable {
   tagId: string;
 }
 
+/** The current state of one processing step of a document. */
+export interface DocumentTaskTable {
+  documentId: string;
+  type: DocumentTaskType;
+  status: DocumentTaskStatus;
+  attempts: Generated<number>;
+  /** The latest error. Can contain internal paths, so it is not part of the API. */
+  error: string | null;
+  createdAt: Generated<Date>;
+  updatedAt: Generated<Date>;
+}
+
+export type DocumentTaskEntity = Selectable<DocumentTaskTable>;
+
 export interface SavedSearchTable {
   id: Generated<string>;
 
@@ -133,6 +153,7 @@ export interface Database {
   settings: SettingTable;
   userIdentities: UserIdentityTable;
   documentTags: DocumentTagTable;
+  documentTasks: DocumentTaskTable;
   savedSearches: SavedSearchTable;
   tags: TagTable;
   users: UserTable;

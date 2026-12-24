@@ -1,11 +1,3 @@
-export interface PdfConversionJobData {
-  documentId: string;
-}
-
-export interface ThumbnailJobData {
-  documentId: string;
-}
-
-export interface TextExtractionJobData {
+export interface DocumentJobData {
   documentId: string;
 }

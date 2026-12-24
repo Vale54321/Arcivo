@@ -1,6 +1,7 @@
 export * from './auth';
 export * from './common';
 export * from './document-filters';
+export * from './document-tasks';
 export * from './documents';
 export * from './events';
 export * from './saved-searches';

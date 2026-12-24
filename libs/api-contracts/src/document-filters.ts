@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isoDateSchema, textSchema, uuidSchema } from './common';
+import { documentProcessingStateSchema } from './document-tasks';
 import { documentMatchTypeSchema, documentSummaryResponseSchema } from './documents';
 
 /** Groups of file types that people think of as one kind of document. */
@@ -82,8 +83,7 @@ export const documentFilterSchema = z
     uploadedTo: isoDateSchema.optional(),
     minSize: byteCountSchema.optional(),
     maxSize: byteCountSchema.optional(),
-    /** `processing` also covers documents whose conversion failed. */
-    state: z.enum(['ready', 'processing']).optional(),
+    state: documentProcessingStateSchema.optional(),
     sort: documentSortSchema.optional(),
   })
   .strict();

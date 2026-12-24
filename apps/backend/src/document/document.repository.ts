@@ -1,14 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Kysely } from 'kysely';
-import type { DocumentCustomField, DocumentTagResponse } from '@arcivo/api-contracts';
+import type {
+  DocumentCustomField,
+  DocumentProcessing,
+  DocumentTagResponse,
+} from '@arcivo/api-contracts';
 import { Database, DocumentEntity, NewDocument, DocumentUpdate } from 'database/database.types';
-import { selectTags, SUMMARY_COLUMNS } from './document.columns';
+import { selectProcessing, selectTags, SUMMARY_COLUMNS } from './document.columns';
 
 export type CreateDocumentDto = Omit<NewDocument, 'checksum'> & {
   checksum: string;
 };
 
-export type DocumentWithTags = DocumentEntity & { tags: DocumentTagResponse[] };
+export type DocumentWithTags = DocumentEntity &
+  DocumentProcessing & { tags: DocumentTagResponse[] };
 
 export interface DocumentMetadataUpdate {
   title?: string | null;
@@ -65,6 +70,7 @@ export class DocumentRepository {
       .selectFrom('documents')
       .selectAll()
       .select(selectTags)
+      .select(selectProcessing)
       .where('id', '=', id)
       .where('ownerId', '=', ownerId)
       .where('deletedAt', 'is', null)
@@ -103,6 +109,7 @@ export class DocumentRepository {
       .selectFrom('documents')
       .select(SUMMARY_COLUMNS)
       .select(selectTags)
+      .select(selectProcessing)
       .where('ownerId', '=', ownerId)
       .where('deletedAt', 'is', null)
       .orderBy('fileCreatedAt', 'desc')
@@ -168,6 +175,7 @@ export class DocumentRepository {
       .selectFrom('documents')
       .select(SUMMARY_COLUMNS)
       .select(selectTags)
+      .select(selectProcessing)
       .select((eb) => eb.ref('deletedAt').$notNull().as('deletedAt'))
       .where('ownerId', '=', ownerId)
       .where('deletedAt', 'is not', null)

@@ -73,10 +73,10 @@ describe(EventStreamClient.name, () => {
 
 	it('passes events to their handlers until they unsubscribe', async () => {
 		const handler = vi.fn();
-		const failedHandler = vi.fn();
+		const finishedHandler = vi.fn();
 		const anyHandler = vi.fn();
 		const unsubscribe = client.on('document.thumbnail.generated', handler);
-		client.on('document.thumbnail.failed', failedHandler);
+		client.on('document.processing.finished', finishedHandler);
 		client.onAny(anyHandler);
 		await connect();
 
@@ -87,7 +87,7 @@ describe(EventStreamClient.name, () => {
 		await send(frame);
 		expect(handler).toHaveBeenCalledTimes(1);
 		expect(anyHandler).toHaveBeenCalledTimes(2);
-		expect(failedHandler).not.toHaveBeenCalled();
+		expect(finishedHandler).not.toHaveBeenCalled();
 	});
 
 	it('puts events together that arrive in pieces and separates those that arrive at once', async () => {

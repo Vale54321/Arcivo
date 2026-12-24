@@ -13,6 +13,7 @@
 	import LoadMore from './LoadMore.svelte';
 	import { Button, Spinner } from '@arcivo/ui-components';
 	import DocumentThumbnail from './DocumentThumbnail.svelte';
+	import ProcessingFailure from './ProcessingFailure.svelte';
 	import DocumentTags from './DocumentTags.svelte';
 	import { displayDate, displayTitle } from './document-formatters';
 
@@ -25,7 +26,7 @@
 		mimeIcon,
 		mimeLabel,
 		formatSize,
-		thumbnailStatus,
+		onRetry,
 		onOpenArchive,
 		onOpenContextMenu,
 		onDownloadArchive,
@@ -42,7 +43,7 @@
 		mimeIcon: (mimeType: string) => typeof FileIcon;
 		mimeLabel: (mimeType: string) => string;
 		formatSize: (bytes: number) => string;
-		thumbnailStatus: (id: string) => 'pending' | 'failed' | null;
+		onRetry: (doc: Document) => void;
 		onOpenArchive: (doc: Document) => void;
 		onOpenContextMenu: (e: MouseEvent, doc: Document) => void;
 		onDownloadArchive: (doc: Document) => void;
@@ -167,7 +168,6 @@
 				</tr>
 			{:else}
 				{#each docs as doc (doc.id)}
-					{@const status = thumbnailStatus(doc.id)}
 					<tr
 						class="group flex cursor-pointer items-center border-b border-neutral-100 transition-colors hover:bg-neutral-50 dark:border-neutral-800/60 dark:hover:bg-neutral-800/40"
 						onclick={() => onOpenArchive(doc)}
@@ -184,14 +184,14 @@
 										class="h-full w-full object-cover"
 									/>
 								</span>
-							{:else if status === 'pending'}
+							{:else if doc.processingState === 'processing'}
 								<span
 									class="flex h-9 w-9 items-center justify-center rounded-md bg-neutral-100 text-neutral-400 dark:bg-neutral-800 dark:text-neutral-500"
 									title="Vorschau wird erstellt"
 								>
 									<Spinner size={16} />
 								</span>
-							{:else if status === 'failed'}
+							{:else if doc.processingState === 'failed'}
 								<span
 									class="flex h-9 w-9 items-center justify-center rounded-md bg-red-50 text-sm font-bold text-red-600 dark:bg-red-950 dark:text-red-400"
 									title="Vorschau konnte nicht erstellt werden"
@@ -217,6 +217,7 @@
 							<p class="truncate text-xs text-neutral-500 sm:hidden">
 								{mimeLabel(doc.mimeType)} · {formatSize(doc.size)} · {displayDate(doc)}
 							</p>
+							<ProcessingFailure {doc} {onRetry} class="mt-1" />
 							{#if doc.tags.length > 0}
 								<div class="mt-1">
 									<DocumentTags tags={doc.tags} max={4} onSelect={onSelectTag} />

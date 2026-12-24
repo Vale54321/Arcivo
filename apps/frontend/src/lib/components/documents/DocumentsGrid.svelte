@@ -5,6 +5,7 @@
 	import LoadMore from './LoadMore.svelte';
 	import { Button, Spinner } from '@arcivo/ui-components';
 	import DocumentThumbnail from './DocumentThumbnail.svelte';
+	import ProcessingFailure from './ProcessingFailure.svelte';
 	import DocumentTags from './DocumentTags.svelte';
 	import { displayDate, displayTitle } from './document-formatters';
 
@@ -15,7 +16,7 @@
 		mimeIcon,
 		formatSize,
 		truncateFilename,
-		thumbnailStatus,
+		onRetry,
 		onOpenArchive,
 		onOpenContextMenu,
 		onDownloadArchive,
@@ -30,7 +31,7 @@
 		mimeIcon: (mimeType: string) => typeof FileIcon;
 		formatSize: (bytes: number) => string;
 		truncateFilename: (name: string, maxLength?: number) => string;
-		thumbnailStatus: (id: string) => 'pending' | 'failed' | null;
+		onRetry: (doc: Document) => void;
 		onOpenArchive: (doc: Document) => void;
 		onOpenContextMenu: (e: MouseEvent, doc: Document) => void;
 		onDownloadArchive: (doc: Document) => void;
@@ -72,7 +73,6 @@
 	{:else}
 		<div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
 			{#each docs as doc (doc.id)}
-				{@const status = thumbnailStatus(doc.id)}
 				<div
 					role="listitem"
 					class="group relative rounded-xl border border-neutral-200 bg-white p-3 transition-colors hover:border-neutral-300 hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-700 dark:hover:bg-neutral-800/60"
@@ -85,14 +85,14 @@
 					>
 						{#if doc.hasThumbnail}
 							<DocumentThumbnail documentId={doc.id} class="aspect-square w-full object-cover" />
-						{:else if status === 'pending'}
+						{:else if doc.processingState === 'processing'}
 							<div
 								class="flex aspect-square w-full items-center justify-center text-neutral-400 dark:text-neutral-500"
 								title="Vorschau wird erstellt"
 							>
 								<Spinner size={24} />
 							</div>
-						{:else if status === 'failed'}
+						{:else if doc.processingState === 'failed'}
 							<div
 								class="flex aspect-square w-full items-center justify-center"
 								title="Vorschau konnte nicht erstellt werden"
@@ -135,6 +135,7 @@
 							</Button>
 						</div>
 					</div>
+					<ProcessingFailure {doc} {onRetry} class="mt-2" />
 					{#if doc.tags.length > 0}
 						<div class="mt-2"><DocumentTags tags={doc.tags} onSelect={onSelectTag} /></div>
 					{/if}

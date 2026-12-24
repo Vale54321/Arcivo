@@ -1,18 +1,18 @@
-import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { Processor } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Logger, UnsupportedMediaTypeException } from '@nestjs/common';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DocumentRepository } from 'document/document.repository';
-import { PdfConversionJobData } from '../interfaces/job-data.interface';
+import { DocumentJobData } from '../interfaces/job-data.interface';
 import { LibreOffice, HtmlConverter, MarkdownConverter, PDFEngines, PdfFormat } from 'chromiumly';
 import { StorageBucket } from 'storage/storage.interface';
 import { StorageService } from 'storage/storage.service';
 import { JobService } from '../job.service';
 import { QUEUES } from '../job.constants';
-import { EventService } from 'events/event.service';
-import { APP_EVENTS } from '@arcivo/api-contracts';
+import { DocumentTaskService } from '../document-task.service';
+import { DocumentTaskProcessor } from './document-task.processor';
 import {
   isOfficeMimeType,
   isPdfMimeType,
@@ -21,27 +21,26 @@ import {
 } from 'document/utils/file-type';
 
 @Processor(QUEUES.GOTENBERG_CONVERSION)
-export class GotenbergProcessor extends WorkerHost {
-  private readonly logger = new Logger(GotenbergProcessor.name);
+export class GotenbergProcessor extends DocumentTaskProcessor {
+  protected readonly logger = new Logger(GotenbergProcessor.name);
+  protected readonly type = 'conversion';
 
   constructor(
     private readonly documentRepository: DocumentRepository,
     private readonly storageService: StorageService,
     private readonly jobService: JobService,
-    private readonly eventService: EventService,
+    taskService: DocumentTaskService,
   ) {
-    super();
+    super(taskService);
   }
 
-  async process(job: Job<PdfConversionJobData>): Promise<void> {
+  protected async run(job: Job<DocumentJobData>): Promise<void> {
     const { documentId } = job.data;
-    let ownerId: string | undefined;
     this.logger.log(`Processing PDF conversion job ${job.id}: ${documentId}`);
 
     try {
       const doc = await this.documentRepository.findById(documentId);
       if (!doc) throw new Error(`Document ${documentId} not found`);
-      ownerId = doc.ownerId;
 
       const originalPath = await this.storageService.resolveFilePath(
         documentId,
@@ -71,12 +70,6 @@ export class GotenbergProcessor extends WorkerHost {
     } catch (error: unknown) {
       const jobError = error instanceof Error ? error : new Error(String(error));
       this.logger.error(`Job ${job.id} failed: ${jobError.message}`, jobError.stack);
-      const isFinalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
-      if (isFinalAttempt && ownerId) {
-        this.eventService.publish(ownerId, APP_EVENTS.DOCUMENT_THUMBNAIL_FAILED, {
-          documentId,
-        });
-      }
       throw jobError;
     }
   }

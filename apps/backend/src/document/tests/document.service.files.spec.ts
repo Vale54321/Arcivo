@@ -1,5 +1,6 @@
 import { Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { DocumentTaskService } from 'jobs/document-task.service';
 import { JobService } from 'jobs/job.service';
 import { LoggingService } from 'logging/logging.service';
 import { existsSync } from 'node:fs';
@@ -44,6 +45,8 @@ describe(`${DocumentService.name} with files`, () => {
     fileCreatedAt: new Date('2026-08-01T00:00:00.000Z'),
     createdAt: new Date('2026-08-02T00:00:00.000Z'),
     hasThumbnail: false,
+    processingState: 'processing',
+    failedSteps: [],
     textContent: null,
     deletedAt: null,
     title: null,
@@ -78,6 +81,7 @@ describe(`${DocumentService.name} with files`, () => {
       new FileHashService(loggingService),
       {} as TagService,
       {} as DocumentFilterRepository,
+      {} as DocumentTaskService,
     );
   });
 
@@ -296,6 +300,8 @@ describe(`${DocumentService.name} with files`, () => {
       fileCreatedAt: '2026-08-01T00:00:00.000Z',
       createdAt: '2026-08-02T00:00:00.000Z',
       hasThumbnail: false,
+      processingState: 'processing',
+      failedSteps: [],
       textContent: null,
     });
   });

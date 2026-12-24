@@ -368,6 +368,13 @@ export class ArcivoApi {
 		return this.requestNoContent(API_PATHS.trash, { method: 'DELETE' });
 	}
 
+	/** Runs the failed processing steps of the document again. */
+	retryProcessing(id: string): Promise<void> {
+		return this.requestNoContent(`${API_PATHS.documents}/${encodeURIComponent(id)}/retry`, {
+			method: 'POST'
+		});
+	}
+
 	getThumbnail(id: string, signal?: AbortSignal): Promise<Blob> {
 		return this.requestBlob(`${API_PATHS.documents}/${encodeURIComponent(id)}/thumbnail`, {
 			signal

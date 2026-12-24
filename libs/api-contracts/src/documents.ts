@@ -6,6 +6,7 @@ import {
   textSchema,
   uuidSchema,
 } from './common';
+import { documentProcessingSchema } from './document-tasks';
 import { documentTagResponseSchema } from './tags';
 
 export const DOCUMENT_UPLOAD_STATUSES = ['created', 'duplicate', 'restored'] as const;
@@ -82,6 +83,7 @@ export const documentSummaryResponseSchema = z.object({
   fileCreatedAt: isoDateTimeSchema,
   createdAt: isoDateTimeSchema,
   hasThumbnail: z.boolean(),
+  ...documentProcessingSchema.shape,
 });
 export type DocumentSummaryResponse = z.infer<typeof documentSummaryResponseSchema>;
 

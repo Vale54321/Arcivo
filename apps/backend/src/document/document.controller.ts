@@ -45,6 +45,7 @@ import {
   type DocumentSearchQuery,
   type DocumentSearchResultResponse,
   type DocumentSummaryResponse,
+  type DocumentTaskResponse,
   type DocumentUploadRequest as DocumentUploadMetadataRequest,
   type DocumentUploadResponse,
   type IdParams,
@@ -56,6 +57,7 @@ import {
   DocumentUploadInterceptor,
   type DocumentUploadRequest,
 } from './interceptors/document-upload.interceptor';
+import { DocumentTaskService } from 'jobs/document-task.service';
 import { DocumentService } from './document.service';
 import { TrashService } from './trash.service';
 import { ApiFilterQueries } from './decorators/api-filter-queries.decorator';
@@ -69,6 +71,7 @@ export class DocumentController {
   constructor(
     private service: DocumentService,
     private trashService: TrashService,
+    private taskService: DocumentTaskService,
   ) {}
 
   @Post()
@@ -204,6 +207,32 @@ export class DocumentController {
     @Param(new ZodValidationPipe(idParamsSchema)) params: IdParams,
   ): Promise<void> {
     await this.trashService.deletePermanently(user.id, params.id);
+  }
+
+  @Get('tasks')
+  @ApiOperation({
+    summary: 'List processing steps that are not completed',
+    description: 'At most 500, failed ones first. `overdue` marks steps without progress.',
+  })
+  @ApiResponse({ status: 200, description: 'Processing steps returned' })
+  async getTasks(@CurrentUser() user: AuthenticatedUser): Promise<DocumentTaskResponse[]> {
+    return await this.taskService.getUnfinishedTasks(user.id);
+  }
+
+  @Post(':id/retry')
+  @ApiOperation({
+    summary: 'Run the failed processing steps of a document again',
+    description: 'Does nothing if no step has failed.',
+  })
+  @ApiParam({ name: 'id', description: 'Document UUID' })
+  @ApiResponse({ status: 204, description: 'Failed steps queued' })
+  @ApiResponse({ status: 404, description: 'Document not found' })
+  @HttpCode(204)
+  async retryProcessing(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param(new ZodValidationPipe(idParamsSchema)) params: IdParams,
+  ): Promise<void> {
+    await this.service.retryProcessing(user.id, params.id);
   }
 
   @Get(':id')

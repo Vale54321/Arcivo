@@ -24,6 +24,7 @@ import { toSummaryResponse } from './utils/document-response';
 import { StorageService } from 'storage/storage.service';
 import { StorageBucket } from 'storage/storage.interface';
 import { basename, extname } from 'node:path';
+import { DocumentTaskService } from 'jobs/document-task.service';
 import { JobService } from 'jobs/job.service';
 import { TagService } from 'tag/tag.service';
 
@@ -40,6 +41,7 @@ export class DocumentService extends BaseService {
     private readonly fileHashService: FileHashService,
     private readonly tagService: TagService,
     private readonly filterRepository: DocumentFilterRepository,
+    private readonly taskService: DocumentTaskService,
   ) {
     super(loggingService);
   }
@@ -218,6 +220,12 @@ export class DocumentService extends BaseService {
     const updated = await this.documentRepository.updateMetadataForOwner(id, ownerId, dto);
     if (!updated) throw new NotFoundException(`Document ${id} not found`);
     return await this.getDocumentById(ownerId, id);
+  }
+
+  async retryProcessing(ownerId: string, id: string): Promise<void> {
+    const document = await this.documentRepository.findByIdForOwner(id, ownerId);
+    if (!document) throw new NotFoundException(`Document ${id} not found`);
+    await this.taskService.retryFailed(ownerId, id);
   }
 
   /**

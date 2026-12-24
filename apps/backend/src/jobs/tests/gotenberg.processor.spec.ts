@@ -1,18 +1,17 @@
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { APP_EVENTS } from '@arcivo/api-contracts';
 import type { Job } from 'bullmq';
 import { HtmlConverter, LibreOffice, MarkdownConverter, PDFEngines } from 'chromiumly';
 import { DocumentRepository } from 'document/document.repository';
 import { getMimeType } from 'document/utils/file-type';
-import { EventService } from 'events/event.service';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { StorageBucket } from 'storage/storage.interface';
 import { StorageService } from 'storage/storage.service';
-import type { PdfConversionJobData } from '../interfaces/job-data.interface';
+import type { DocumentJobData } from '../interfaces/job-data.interface';
+import type { DocumentTaskService } from '../document-task.service';
 import { JobService } from '../job.service';
 import { GotenbergProcessor } from '../processors/gotenberg.processor';
 
@@ -36,7 +35,8 @@ describe(GotenbergProcessor.name, () => {
   const existsAfterPendingDeletion = jest.fn();
   const addThumbnailJob = jest.fn();
   const addTextExtractionJob = jest.fn();
-  const publish = jest.fn();
+  const started = jest.fn();
+  const completed = jest.fn();
   const convertHtml = jest.fn();
   const convertMarkdown = jest.fn();
   const convertOffice = jest.mocked(LibreOffice.convert);
@@ -52,7 +52,7 @@ describe(GotenbergProcessor.name, () => {
       data: { documentId },
       attemptsMade,
       opts: { attempts: 3 },
-    }) as Job<PdfConversionJobData>;
+    }) as Job<DocumentJobData>;
 
   function useDocument(name: string): void {
     findById.mockResolvedValue({ ownerId, extension: extname(name), mimeType: getMimeType(name) });
@@ -83,7 +83,7 @@ describe(GotenbergProcessor.name, () => {
       { findById, existsAfterPendingDeletion } as unknown as DocumentRepository,
       storage,
       { addThumbnailJob, addTextExtractionJob } as unknown as JobService,
-      { publish } as unknown as EventService,
+      { started, completed } as unknown as DocumentTaskService,
     );
   });
 
@@ -104,7 +104,7 @@ describe(GotenbergProcessor.name, () => {
     await expect(readArchive()).resolves.toEqual(pdfa);
     expect(addThumbnailJob).toHaveBeenCalledWith(documentId);
     expect(addTextExtractionJob).toHaveBeenCalledWith(documentId);
-    expect(publish).not.toHaveBeenCalled();
+    expect(completed).toHaveBeenCalledWith({ documentId, type: 'conversion' });
   });
 
   it.each(['letter.docx', 'table.ods', 'notes.txt', 'table.csv'])(
@@ -168,18 +168,14 @@ describe(GotenbergProcessor.name, () => {
     expect(existsSync(templatePath)).toBe(false);
   });
 
-  it('tells the owner about a failure only after the last attempt', async () => {
+  it('does not start the next steps when the conversion fails', async () => {
     useDocument('letter.docx');
     convertOffice.mockRejectedValue(new Error('Gotenberg is down'));
 
-    await expect(processor.process(job(0))).rejects.toThrow('Gotenberg is down');
-    await expect(processor.process(job(1))).rejects.toThrow('Gotenberg is down');
-    expect(publish).not.toHaveBeenCalled();
+    await expect(processor.process(job())).rejects.toThrow('Gotenberg is down');
 
-    await expect(processor.process(job(2))).rejects.toThrow('Gotenberg is down');
-    expect(publish.mock.calls).toEqual([
-      [ownerId, APP_EVENTS.DOCUMENT_THUMBNAIL_FAILED, { documentId }],
-    ]);
+    expect(started).toHaveBeenCalledWith({ documentId, type: 'conversion' }, job());
+    expect(completed).not.toHaveBeenCalled();
     expect(addThumbnailJob).not.toHaveBeenCalled();
     expect(addTextExtractionJob).not.toHaveBeenCalled();
   });
@@ -197,7 +193,6 @@ describe(GotenbergProcessor.name, () => {
     await expect(readArchive()).rejects.toMatchObject({ code: 'ENOENT' });
     expect(addThumbnailJob).not.toHaveBeenCalled();
     expect(addTextExtractionJob).not.toHaveBeenCalled();
-    expect(publish).not.toHaveBeenCalled();
   });
 
   it('fails for unsupported types and deleted documents', async () => {
@@ -206,6 +201,5 @@ describe(GotenbergProcessor.name, () => {
 
     findById.mockResolvedValue(undefined);
     await expect(processor.process(job(2))).rejects.toThrow('not found');
-    expect(publish).not.toHaveBeenCalled();
   });
 });

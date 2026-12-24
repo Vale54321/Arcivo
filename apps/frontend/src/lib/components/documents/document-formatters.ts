@@ -1,4 +1,5 @@
 import { File as FileIcon, FileImage, FileSpreadsheet, FileText } from '@lucide/svelte';
+import type { DocumentTaskType } from '@arcivo/api-contracts';
 import type { Document } from '$lib/api';
 
 /** The title set by the user, otherwise the original filename. */
@@ -59,4 +60,13 @@ export function truncateFilename(name: string, maxLength = 20): string {
 /** The archive version is always a PDF, whatever the original was. */
 export function archiveFilename(name: string): string {
 	return name.replace(/\.[a-z0-9]{1,5}$/i, '') + '.pdf';
+}
+
+/** Says what is missing. A failed conversion comes first, because the other steps need it. */
+export function describeFailure(failedSteps: DocumentTaskType[]): string {
+	if (failedSteps.includes('conversion')) return 'Archivversion konnte nicht erstellt werden';
+	const thumbnail = failedSteps.includes('thumbnail');
+	const text = failedSteps.includes('text');
+	if (thumbnail && text) return 'Vorschau und Text für die Suche fehlen';
+	return text ? 'Text für die Suche fehlt' : 'Vorschau konnte nicht erstellt werden';
 }

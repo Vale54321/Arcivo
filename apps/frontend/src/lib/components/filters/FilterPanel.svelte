@@ -204,7 +204,8 @@
 				options={[
 					{ value: 'all', label: 'Alle' },
 					{ value: 'ready', label: STATE_LABELS.ready },
-					{ value: 'processing', label: STATE_LABELS.processing }
+					{ value: 'processing', label: STATE_LABELS.processing },
+					{ value: 'failed', label: STATE_LABELS.failed }
 				]}
 				onChange={(state) => patch({ state: state === 'all' ? undefined : state })}
 			/>

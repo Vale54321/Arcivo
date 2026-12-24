@@ -1,3 +1,4 @@
+import type { DocumentProcessing } from '@arcivo/api-contracts';
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { tick } from 'svelte';
@@ -59,7 +60,10 @@ describe('documents page', () => {
 	const deleteDocument = vi.spyOn(api, 'deleteDocument');
 	const uploadDocument = vi.spyOn(api, 'uploadDocument');
 	const getThumbnail = vi.spyOn(api, 'getThumbnail');
-	const handlers = new Map<AppEventName, (data: { documentId: string }) => void>();
+	const handlers = new Map<
+		AppEventName,
+		(data: { documentId: string } & Partial<DocumentProcessing>) => void
+	>();
 
 	const names = () =>
 		screen
@@ -278,6 +282,28 @@ describe('documents page', () => {
 		expect(getThumbnail.mock.calls.map(([documentId]) => documentId)).toEqual([letter.id]);
 	});
 
+	it('runs failed steps again', async () => {
+		const retry = vi.spyOn(api, 'retryProcessing').mockRejectedValueOnce(new Error('offline'));
+		const failed = { ...letter, processingState: 'failed', failedSteps: ['text'] } as Document;
+		await renderList([invoice, failed]);
+		expect(within(row('Rechnung.pdf')).queryByText('Erneut versuchen')).toBeNull();
+		const button = () =>
+			within(row('Brief.docx')).findByRole('button', { name: 'Brief.docx erneut verarbeiten' });
+
+		await userEvent.click(await button());
+		expect((await screen.findByRole('alert')).textContent).toContain('nicht erneut verarbeitet');
+
+		retry.mockResolvedValueOnce();
+		await userEvent.click(await button());
+		expect(retry).toHaveBeenLastCalledWith(letter.id);
+		await vi.waitFor(() =>
+			expect(within(row('Brief.docx')).queryByText('Text für die Suche fehlt')).toBeNull()
+		);
+		expect(screen.queryByRole('alert')).toBeNull();
+		// The click did not open the document.
+		expect(get(documentViewer)).toBeNull();
+	});
+
 	describe('upload', () => {
 		it('shows the progress, the new document and the state of its thumbnail', async () => {
 			const upload = createDeferred<UploadResult>();
@@ -292,13 +318,19 @@ describe('documents page', () => {
 			options.onProgress!(42);
 			expect(await screen.findByText('42%')).toBeTruthy();
 
-			getDocumentPage.mockResolvedValue(pageOf([letter, invoice]));
+			getDocumentPage.mockResolvedValue(
+				pageOf([{ ...letter, processingState: 'processing' }, invoice])
+			);
 			upload.resolve({ status: 'created', id: letter.id });
 			expect(await screen.findByText('"Brief.docx" erfolgreich hochgeladen!')).toBeTruthy();
 			await vi.waitFor(() => expect(names()).toEqual(['Brief.docx', 'Rechnung.pdf']));
 			expect(within(row('Brief.docx')).getByTitle('Vorschau wird erstellt')).toBeTruthy();
 
-			handlers.get('document.thumbnail.failed')!({ documentId: letter.id });
+			handlers.get('document.processing.finished')!({
+				documentId: letter.id,
+				processingState: 'failed',
+				failedSteps: ['conversion']
+			});
 			expect(
 				await within(row('Brief.docx')).findByTitle('Vorschau konnte nicht erstellt werden')
 			).toBeTruthy();

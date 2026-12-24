@@ -39,6 +39,8 @@ test('response contracts distinguish nullable and optional fields', () => {
     fileCreatedAt: '2026-08-01T00:00:00.000Z',
     createdAt: '2026-08-02T00:00:00.000Z',
     hasThumbnail: false,
+    processingState: 'processing',
+    failedSteps: [],
     checksum: { type: 'Buffer', data: [0, 255] },
     extension: '.pdf',
     ownerId: id,
@@ -164,6 +166,8 @@ test('trashed documents may have no purge date', () => {
     fileCreatedAt: '2026-08-01T00:00:00.000Z',
     createdAt: '2026-08-02T00:00:00.000Z',
     hasThumbnail: false,
+    processingState: 'processing',
+    failedSteps: [],
     deletedAt: '2026-12-01T00:00:00.000Z',
     purgeAt: null,
   };

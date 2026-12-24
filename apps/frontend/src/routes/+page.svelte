@@ -66,7 +66,6 @@
 	let ctxMenu = $state<{ x: number; y: number; doc: Document } | null>(null);
 	let infoDoc = $state<Document | DocumentDetails | null>(null);
 	let infoLoading = $state(false);
-	let thumbnailStates = $state<Record<string, 'pending' | 'failed'>>({});
 
 	// The URL holds the filter, so that reloading, going back and sharing a link work.
 	// A new filter is assigned at once, because the URL follows a moment later.
@@ -105,27 +104,21 @@
 		void tagsState.load().catch((error) => console.error('Tags nicht geladen:', error));
 
 		const unsubscribeGenerated = events.on('document.thumbnail.generated', ({ documentId }) => {
-			clearThumbnailState(documentId);
 			documentList.markThumbnailReady(documentId);
 			if (infoDoc?.id === documentId) {
 				infoDoc = { ...infoDoc, hasThumbnail: true };
 			}
 		});
-		const unsubscribeFailed = events.on('document.thumbnail.failed', ({ documentId }) => {
-			thumbnailStates = { ...thumbnailStates, [documentId]: 'failed' };
-		});
+		const unsubscribeFinished = events.on(
+			'document.processing.finished',
+			({ documentId, ...result }) => documentList.markProcessed(documentId, result)
+		);
 
 		return () => {
 			unsubscribeGenerated();
-			unsubscribeFailed();
+			unsubscribeFinished();
 		};
 	});
-
-	function clearThumbnailState(documentId: string) {
-		const nextStates = { ...thumbnailStates };
-		delete nextStates[documentId];
-		thumbnailStates = nextStates;
-	}
 
 	function isListRoute(): boolean {
 		return ['/', '/documents/'].includes(page.url.pathname);
@@ -213,6 +206,20 @@
 		}
 	}
 
+	async function retryProcessing(doc: Document) {
+		actionError = '';
+		// Before the request, because the result may arrive before its answer.
+		documentList.markProcessing(doc.id);
+		try {
+			await api.retryProcessing(doc.id);
+		} catch (error) {
+			const { processingState, failedSteps } = doc;
+			documentList.markProcessed(doc.id, { processingState, failedSteps });
+			actionError = `„${displayTitle(doc)}“ konnte nicht erneut verarbeitet werden.`;
+			console.error('Erneute Verarbeitung fehlgeschlagen:', error);
+		}
+	}
+
 	function promptDelete(doc: Document, e: MouseEvent) {
 		e.stopPropagation();
 		confirmDoc = doc;
@@ -290,7 +297,6 @@
 				const name = await api.getDocument(result.id).then(displayTitle, () => file.name);
 				addUploadMessage(`"${name}" wurde aus dem Papierkorb wiederhergestellt.`, 'success');
 			} else {
-				thumbnailStates = { ...thumbnailStates, [result.id]: 'pending' };
 				addUploadMessage(`"${file.name}" erfolgreich hochgeladen!`, 'success');
 			}
 		} catch (error) {
@@ -445,7 +451,7 @@
 				setFilter({ ...filter, sort: sort === DEFAULT_DOCUMENT_SORT ? undefined : sort })}
 			{mimeLabel}
 			{formatSize}
-			thumbnailStatus={(id) => thumbnailStates[id] ?? null}
+			onRetry={retryProcessing}
 			onOpenArchive={openArchive}
 			onOpenContextMenu={openContextMenu}
 			onDownloadArchive={downloadArchive}
@@ -462,7 +468,7 @@
 			{mimeIcon}
 			{formatSize}
 			{truncateFilename}
-			thumbnailStatus={(id) => thumbnailStates[id] ?? null}
+			onRetry={retryProcessing}
 			onOpenArchive={openArchive}
 			onOpenContextMenu={openContextMenu}
 			onDownloadArchive={downloadArchive}

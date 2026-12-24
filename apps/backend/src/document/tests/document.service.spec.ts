@@ -1,4 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import type { DocumentTaskService } from 'jobs/document-task.service';
 import { JobService } from 'jobs/job.service';
 import { LoggingService } from 'logging/logging.service';
 import { StorageService } from 'storage/storage.service';
@@ -11,6 +12,7 @@ import { FileHashService } from '../services/file-hash.service';
 jest.mock('kysely', () => ({ Kysely: class Kysely {} }));
 
 describe(DocumentService.name, () => {
+  const retryFailed = jest.fn();
   let service: DocumentService;
   let updateMetadataForOwner: jest.MockedFunction<DocumentRepository['updateMetadataForOwner']>;
   let findByIdForOwner: jest.MockedFunction<DocumentRepository['findByIdForOwner']>;
@@ -36,6 +38,8 @@ describe(DocumentService.name, () => {
     fileCreatedAt: new Date('2026-08-01T00:00:00.000Z'),
     createdAt: new Date('2026-08-02T00:00:00.000Z'),
     hasThumbnail: false,
+    processingState: 'processing',
+    failedSteps: [],
     textContent: null,
     deletedAt: null,
     title: null,
@@ -76,7 +80,18 @@ describe(DocumentService.name, () => {
       {} as FileHashService,
       { assertOwned } as unknown as TagService,
       filterRepository as unknown as DocumentFilterRepository,
+      { retryFailed } as unknown as DocumentTaskService,
     );
+  });
+
+  it('only retries documents of the owner', async () => {
+    findByIdForOwner.mockResolvedValueOnce(document);
+    await service.retryProcessing(document.ownerId, document.id);
+    expect(retryFailed).toHaveBeenCalledWith(document.ownerId, document.id);
+
+    findByIdForOwner.mockResolvedValueOnce(undefined);
+    await expect(service.retryProcessing('someone else', document.id)).rejects.toThrow('not found');
+    expect(retryFailed).toHaveBeenCalledTimes(1);
   });
 
   it('updates the metadata and returns the document', async () => {

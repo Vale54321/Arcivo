@@ -1,4 +1,8 @@
-import type { DocumentSummaryResponse, DocumentTagResponse } from '@arcivo/api-contracts';
+import type {
+  DocumentProcessing,
+  DocumentSummaryResponse,
+  DocumentTagResponse,
+} from '@arcivo/api-contracts';
 import type { DocumentEntity } from 'database/database.types';
 
 type DocumentSummary = Pick<
@@ -12,7 +16,8 @@ type DocumentSummary = Pick<
   | 'fileCreatedAt'
   | 'createdAt'
   | 'hasThumbnail'
-> & { tags: DocumentTagResponse[] };
+> &
+  DocumentProcessing & { tags: DocumentTagResponse[] };
 
 export function toSummaryResponse(document: DocumentSummary): DocumentSummaryResponse {
   return {
@@ -28,5 +33,7 @@ export function toSummaryResponse(document: DocumentSummary): DocumentSummaryRes
     fileCreatedAt: document.fileCreatedAt.toISOString(),
     createdAt: document.createdAt.toISOString(),
     hasThumbnail: document.hasThumbnail,
+    processingState: document.processingState,
+    failedSteps: document.failedSteps,
   };
 }

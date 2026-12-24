@@ -2,6 +2,7 @@ import { File, FileImage, FileSpreadsheet, FileText } from '@lucide/svelte';
 import { describe, expect, it } from 'vitest';
 import {
 	archiveFilename,
+	describeFailure,
 	formatSize,
 	mimeIcon,
 	mimeLabel,
@@ -29,6 +30,13 @@ describe('document formatters', () => {
 		['ohne Endung', 'ohne Endung.pdf']
 	])('names the archive version of %s', (name, expected) => {
 		expect(archiveFilename(name)).toBe(expected);
+	});
+
+	it('says what is missing after a failure', () => {
+		expect(describeFailure(['conversion', 'text'])).toMatch(/^Archivversion/);
+		expect(describeFailure(['thumbnail'])).toMatch(/^Vorschau konnte/);
+		expect(describeFailure(['text'])).toMatch(/^Text/);
+		expect(describeFailure(['text', 'thumbnail'])).toMatch(/^Vorschau und Text/);
 	});
 
 	it.each([

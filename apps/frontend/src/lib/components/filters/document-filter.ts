@@ -25,7 +25,8 @@ export const SORT_LABELS: Record<DocumentSort, string> = {
 
 export const STATE_LABELS: Record<NonNullable<DocumentFilter['state']>, string> = {
 	ready: 'Fertig',
-	processing: 'In Verarbeitung'
+	processing: 'In Verarbeitung',
+	failed: 'Fehlgeschlagen'
 };
 
 /** The build renders the pages in advance, when there are no parameters yet. */

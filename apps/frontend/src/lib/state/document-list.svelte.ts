@@ -1,5 +1,6 @@
 import { api, type Document, type DocumentFilter, type FilteredDocument } from '$lib/api';
 import {
+	type DocumentProcessing,
 	DOCUMENT_PAGE_SIZE,
 	documentFilterToParams,
 	MAX_DOCUMENT_PAGE_SIZE
@@ -29,6 +30,8 @@ export class DocumentListState {
 	private generation = 0;
 	/** Previews that became ready, because an answer on the way may not know of them yet. */
 	private readonly thumbnails = new Set<string>();
+	/** Results of the processing that arrived since the last loading began, for the same reason. */
+	private readonly results = new Map<string, DocumentProcessing>();
 
 	get hasMore(): boolean {
 		return this.nextCursor !== null;
@@ -55,6 +58,7 @@ export class DocumentListState {
 		this.failed = false;
 		this.loadingMore = false;
 		this.loadMoreFailed = false;
+		this.results.clear();
 		try {
 			const first = await api.getDocumentPage(this.filter, pageSize(wanted));
 			let { items, nextCursor } = first;
@@ -69,7 +73,7 @@ export class DocumentListState {
 			// Meanwhile the filter may have changed or the user logged out.
 			if (generation !== this.generation) return;
 			if (key !== this.shownKey) this.scrollTop = 0;
-			this.docs = this.withThumbnails(items);
+			this.docs = this.withEvents(items);
 			this.total = first.total ?? items.length;
 			this.nextCursor = nextCursor;
 			this.shownKey = key;
@@ -90,7 +94,7 @@ export class DocumentListState {
 			if (generation !== this.generation) return;
 			const known = new Set(this.docs.map(({ id }) => id));
 			const added = page.items.filter(({ id }) => !known.has(id));
-			this.docs = [...this.docs, ...this.withThumbnails(added)];
+			this.docs = [...this.docs, ...this.withEvents(added)];
 			this.nextCursor = page.nextCursor;
 		} catch {
 			if (generation === this.generation) this.loadMoreFailed = true;
@@ -108,13 +112,29 @@ export class DocumentListState {
 
 	markThumbnailReady(id: string): void {
 		this.thumbnails.add(id);
-		this.docs = this.withThumbnails(this.docs);
+		this.docs = this.withEvents(this.docs);
 	}
 
-	private withThumbnails(docs: FilteredDocument[]): FilteredDocument[] {
-		return docs.map((doc) =>
-			!doc.hasThumbnail && this.thumbnails.has(doc.id) ? { ...doc, hasThumbnail: true } : doc
+	/** Stays in the list even if it does not match the filter anymore. */
+	markProcessed(id: string, result: DocumentProcessing): void {
+		this.results.set(id, result);
+		this.docs = this.withEvents(this.docs);
+	}
+
+	/** The failed steps of the document run again. */
+	markProcessing(id: string): void {
+		this.results.delete(id);
+		this.docs = this.docs.map((doc) =>
+			doc.id === id ? { ...doc, processingState: 'processing', failedSteps: [] } : doc
 		);
+	}
+
+	private withEvents(docs: FilteredDocument[]): FilteredDocument[] {
+		return docs.map((doc) => ({
+			...doc,
+			...this.results.get(doc.id),
+			hasThumbnail: doc.hasThumbnail || this.thumbnails.has(doc.id)
+		}));
 	}
 
 	remove(id: string): void {
@@ -141,6 +161,7 @@ export class DocumentListState {
 		this.scrollTop = 0;
 		this.nextCursor = null;
 		this.thumbnails.clear();
+		this.results.clear();
 		this.filter = {};
 		this.key = null;
 	}

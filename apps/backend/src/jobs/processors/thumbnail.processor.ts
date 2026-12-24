@@ -1,39 +1,41 @@
-import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { Processor } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Logger } from '@nestjs/common';
 import { StorageService } from 'storage/storage.service';
 import { DocumentRepository } from 'document/document.repository';
-import { ThumbnailJobData } from '../interfaces/job-data.interface';
+import { DocumentJobData } from '../interfaces/job-data.interface';
 import { StorageBucket } from 'storage/storage.interface';
 import { Poppler } from 'node-poppler';
 import sharp from 'sharp';
 import { QUEUES } from '../job.constants';
+import { DocumentTaskService } from '../document-task.service';
+import { DocumentTaskProcessor } from './document-task.processor';
 import { EventService } from 'events/event.service';
 import { APP_EVENTS } from '@arcivo/api-contracts';
 import { isPdfMimeType } from 'document/utils/file-type';
 
 @Processor(QUEUES.THUMBNAIL_PROCESSING)
-export class ThumbnailProcessor extends WorkerHost {
-  private readonly logger = new Logger(ThumbnailProcessor.name);
+export class ThumbnailProcessor extends DocumentTaskProcessor {
+  protected readonly logger = new Logger(ThumbnailProcessor.name);
+  protected readonly type = 'thumbnail';
   private readonly poppler = new Poppler();
   constructor(
     private readonly documentRepository: DocumentRepository,
     private readonly storageService: StorageService,
     private readonly eventService: EventService,
+    taskService: DocumentTaskService,
   ) {
-    super();
+    super(taskService);
   }
 
-  async process(job: Job<ThumbnailJobData>): Promise<void> {
+  protected async run(job: Job<DocumentJobData>): Promise<void> {
     const { documentId } = job.data;
-    let ownerId: string | undefined;
     this.logger.log(`Processing thumbnail job ${job.id}: ${documentId}`);
     try {
       const { documentId } = job.data;
 
       const doc = await this.documentRepository.findById(documentId);
       if (!doc) throw new Error(`Document ${documentId} not found`);
-      ownerId = doc.ownerId;
 
       const isPdf = isPdfMimeType(doc.mimeType);
       const sourceFile = await this.storageService.resolveFilePath(
@@ -71,7 +73,7 @@ export class ThumbnailProcessor extends WorkerHost {
         this.logger.log(`Document ${documentId} was deleted while its thumbnail was created`);
         return;
       }
-      this.eventService.publish(ownerId, APP_EVENTS.DOCUMENT_THUMBNAIL_GENERATED, {
+      this.eventService.publish(doc.ownerId, APP_EVENTS.DOCUMENT_THUMBNAIL_GENERATED, {
         documentId,
       });
       this.logger.log(`Thumbnail generated: ${webpThumbnail}`);
@@ -81,12 +83,6 @@ export class ThumbnailProcessor extends WorkerHost {
         `Failed to generate thumbnail for document ${documentId}: ${thumbnailError.message}`,
         thumbnailError.stack,
       );
-      const isFinalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
-      if (isFinalAttempt && ownerId) {
-        this.eventService.publish(ownerId, APP_EVENTS.DOCUMENT_THUMBNAIL_FAILED, {
-          documentId,
-        });
-      }
       throw thumbnailError;
     } finally {
       // Only a temporary file: the storage logs the error, the result stays valid.

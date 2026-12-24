@@ -13,6 +13,7 @@ import { Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
+import { DocumentTaskService } from 'jobs/document-task.service';
 import { DocumentController } from '../document.controller';
 import { DocumentService } from '../document.service';
 import { TrashService } from '../trash.service';
@@ -54,6 +55,7 @@ describe(DocumentController.name, () => {
       providers: [
         { provide: DocumentService, useValue: service },
         { provide: TrashService, useValue: trashService },
+        { provide: DocumentTaskService, useValue: {} },
       ],
     })
       .overrideGuard(JwtAuthGuard)

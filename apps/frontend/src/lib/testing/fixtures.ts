@@ -12,6 +12,8 @@ export function createDocument(overrides: Partial<Document> = {}): Document {
 		fileCreatedAt: '2026-08-01T12:00:00.000Z',
 		createdAt: '2026-08-02T12:00:00.000Z',
 		hasThumbnail: false,
+		processingState: 'ready',
+		failedSteps: [],
 		...overrides
 	};
 }

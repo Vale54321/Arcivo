@@ -3,7 +3,8 @@ import type { Job } from 'bullmq';
 import { DocumentRepository } from 'document/document.repository';
 import { StorageBucket } from 'storage/storage.interface';
 import { StorageService } from 'storage/storage.service';
-import type { TextExtractionJobData } from '../interfaces/job-data.interface';
+import type { DocumentJobData } from '../interfaces/job-data.interface';
+import type { DocumentTaskService } from '../document-task.service';
 import { TextExtractionProcessor } from '../processors/text-extraction.processor';
 
 const pdfToText = jest.fn();
@@ -22,7 +23,7 @@ describe(TextExtractionProcessor.name, () => {
   const findById = jest.fn();
   const update = jest.fn();
   const resolveFilePath = jest.fn();
-  const job = { id: 'job', data: { documentId } } as Job<TextExtractionJobData>;
+  const job = { id: 'job', data: { documentId } } as Job<DocumentJobData>;
   let processor: TextExtractionProcessor;
 
   beforeEach(() => {
@@ -34,6 +35,7 @@ describe(TextExtractionProcessor.name, () => {
     processor = new TextExtractionProcessor(
       { findById, update } as unknown as DocumentRepository,
       { resolveFilePath } as unknown as StorageService,
+      { started: jest.fn(), completed: jest.fn() } as unknown as DocumentTaskService,
     );
   });
 

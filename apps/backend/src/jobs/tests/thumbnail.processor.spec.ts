@@ -11,7 +11,8 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { StorageBucket } from 'storage/storage.interface';
 import { StorageService } from 'storage/storage.service';
-import type { ThumbnailJobData } from '../interfaces/job-data.interface';
+import type { DocumentJobData } from '../interfaces/job-data.interface';
+import type { DocumentTaskService } from '../document-task.service';
 import { ThumbnailProcessor } from '../processors/thumbnail.processor';
 
 const pdfToPpm = jest.fn();
@@ -31,6 +32,8 @@ describe(ThumbnailProcessor.name, () => {
   const findById = jest.fn();
   const update = jest.fn();
   const publish = jest.fn();
+  const started = jest.fn();
+  const completed = jest.fn();
 
   let root: string;
   let storage: StorageService;
@@ -42,7 +45,7 @@ describe(ThumbnailProcessor.name, () => {
       data: { documentId },
       attemptsMade,
       opts: { attempts: 3 },
-    }) as Job<ThumbnailJobData>;
+    }) as Job<DocumentJobData>;
   const thumbnailPath = (extension: string) =>
     storage.resolveFilePath(documentId, extension, StorageBucket.THUMBS);
 
@@ -64,6 +67,7 @@ describe(ThumbnailProcessor.name, () => {
       { findById, update } as unknown as DocumentRepository,
       storage,
       { publish } as unknown as EventService,
+      { started, completed } as unknown as DocumentTaskService,
     );
   });
 
@@ -97,19 +101,15 @@ describe(ThumbnailProcessor.name, () => {
     ]);
   });
 
-  it('tells the owner about a failure only after the last attempt', async () => {
+  it('changes nothing when the PDF is broken', async () => {
     findById.mockResolvedValue({ ownerId, extension: '.pdf', mimeType: 'application/pdf' });
     pdfToPpm.mockRejectedValue(new Error('broken PDF'));
 
-    await expect(processor.process(job(0))).rejects.toThrow('broken PDF');
-    await expect(processor.process(job(1))).rejects.toThrow('broken PDF');
-    expect(publish).not.toHaveBeenCalled();
+    await expect(processor.process(job())).rejects.toThrow('broken PDF');
 
-    await expect(processor.process(job(2))).rejects.toThrow('broken PDF');
-    expect(publish.mock.calls).toEqual([
-      [ownerId, APP_EVENTS.DOCUMENT_THUMBNAIL_FAILED, { documentId }],
-    ]);
     expect(update).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+    expect(completed).not.toHaveBeenCalled();
   });
 
   it('removes the temporary image when it cannot be saved', async () => {

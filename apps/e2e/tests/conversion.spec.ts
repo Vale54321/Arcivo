@@ -42,7 +42,7 @@ for (const [file, text] of [
   });
 }
 
-test('reports a broken PDF', async ({ page }) => {
+test('reports a broken PDF and tries it again', async ({ page }) => {
   await logInAsNewUser(page);
   await upload(page, {
     name: 'kaputt.pdf',
@@ -54,4 +54,11 @@ test('reports a broken PDF', async ({ page }) => {
     timeout: 60_000,
   });
   await takeScreenshot(page, 'preview-failed');
+
+  // The failure is saved, so it is still there after a reload and can be filtered.
+  await page.goto('/documents/?state=failed');
+  const retry = card.getByRole('button', { name: 'kaputt.pdf erneut verarbeiten' });
+  await retry.click();
+  await expect(card.getByTitle('Vorschau wird erstellt')).toBeVisible();
+  await expect(retry).toBeVisible({ timeout: 60_000 });
 });

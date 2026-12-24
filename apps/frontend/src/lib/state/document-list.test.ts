@@ -43,6 +43,26 @@ describe(DocumentListState.name, () => {
 		expect(list.docs.map(({ hasThumbnail }) => Boolean(hasThumbnail))).toEqual([true, false]);
 	});
 
+	it('keeps a result that arrived while the documents were loading', async () => {
+		let answer: (answer: DocumentPage) => void = () => {};
+		getDocumentPage.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+		const loading = list.show({});
+		list.markProcessed('1', { processingState: 'failed', failedSteps: ['text'] });
+		const outdated = page(['1']);
+		outdated.items[0].processingState = 'processing';
+		answer(outdated);
+		await loading;
+		expect(list.docs[0]).toMatchObject({ processingState: 'failed', failedSteps: ['text'] });
+
+		list.markProcessing('1');
+		expect(list.docs[0]).toMatchObject({ processingState: 'processing', failedSteps: [] });
+
+		// A later answer knows more than the old result.
+		getDocumentPage.mockResolvedValueOnce(outdated);
+		await list.reload();
+		expect(list.docs[0].processingState).toBe('processing');
+	});
+
 	it('appends pages without repeating a document', async () => {
 		getDocumentPage.mockResolvedValueOnce(page(['1', '2'], '2', 3));
 		getDocumentPage.mockResolvedValueOnce({ ...page(['2', '3']), total: null });
