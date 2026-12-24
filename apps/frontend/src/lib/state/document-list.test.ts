@@ -57,19 +57,31 @@ describe(DocumentListState.name, () => {
 	});
 
 	it('keeps length and position when the same filter is shown again', async () => {
-		getDocumentPage.mockResolvedValue(page(['1', '2'], '2', 9));
+		const shown = Array.from({ length: 70 }, (_, index) => String(index));
+		getDocumentPage.mockResolvedValue(page(shown, '69', 90));
 		await list.show({ q: 'a' });
 		list.scrollTop = 500;
 
 		const reload = list.show({ q: 'a' });
 		expect(list.loading).toBe(false);
 		await reload;
-		expect(getDocumentPage).toHaveBeenLastCalledWith({ q: 'a' }, { limit: 2 });
+		expect(getDocumentPage).toHaveBeenLastCalledWith({ q: 'a' }, { limit: 70 });
 		expect(list.scrollTop).toBe(500);
 
 		await list.show({ q: 'b' });
 		expect(getDocumentPage).toHaveBeenLastCalledWith({ q: 'b' }, {});
 		expect(list.scrollTop).toBe(0);
+	});
+
+	it('loads a whole page again when only a few documents are shown', async () => {
+		getDocumentPage.mockResolvedValueOnce(page(['1']));
+		await list.show({});
+		getDocumentPage.mockResolvedValueOnce(page(['3', '2', '1']));
+
+		await list.reload();
+
+		expect(getDocumentPage).toHaveBeenLastCalledWith({}, {});
+		expect(ids()).toEqual(['3', '2', '1']);
 	});
 
 	it('continues after a document that still exists when the last one is deleted', async () => {

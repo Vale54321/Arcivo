@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { onMount } from 'svelte';
 	import './layout.css';
 	import AppHeader from '$lib/components/AppHeader.svelte';
@@ -64,7 +64,10 @@
 
 	function closeDocumentViewer() {
 		documentViewer.set(null);
-		if (page.url.pathname.startsWith('/documents/')) {
+		// Right after a click the address of the document may still be on its way. It
+		// would open the viewer again.
+		const path = navigating.to?.url.pathname ?? page.url.pathname;
+		if (path.startsWith('/documents/')) {
 			void goto(resolve('/documents/') + page.url.search, { replaceState: true });
 		}
 	}

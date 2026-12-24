@@ -16,8 +16,8 @@
 </script>
 
 {#if documentList.hasMore}
-	<!-- Observes again after every page, because the end may still be in sight. -->
-	{#key documentList.docs.length}
+	<!-- Observes again after every change, because the end may still be in sight. -->
+	{#key documentList.docs}
 		<div
 			{@attach loadWhenNear}
 			class="flex h-16 items-center justify-center gap-3 text-neutral-400"

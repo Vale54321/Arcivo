@@ -1,5 +1,9 @@
 import { api, type Document, type DocumentFilter, type FilteredDocument } from '$lib/api';
-import { documentFilterToParams, MAX_DOCUMENT_PAGE_SIZE } from '@arcivo/api-contracts';
+import {
+	DOCUMENT_PAGE_SIZE,
+	documentFilterToParams,
+	MAX_DOCUMENT_PAGE_SIZE
+} from '@arcivo/api-contracts';
 
 /**
  * The documents on the start page. They stay here while a document is open, so
@@ -40,7 +44,10 @@ export class DocumentListState {
 		await this.reload();
 	}
 
-	/** Loads as many documents as are shown now, so that the list does not jump. */
+	/**
+	 * Loads at least as many documents as are shown now, so that the list does not
+	 * jump, and at least a whole page, so that new documents fit into a short list.
+	 */
 	async reload(): Promise<void> {
 		const generation = (this.generation += 1);
 		const key = this.key;
@@ -140,7 +147,7 @@ export class DocumentListState {
 }
 
 function pageSize(wanted: number): { limit?: number } {
-	return wanted > 0 ? { limit: Math.min(wanted, MAX_DOCUMENT_PAGE_SIZE) } : {};
+	return wanted > DOCUMENT_PAGE_SIZE ? { limit: Math.min(wanted, MAX_DOCUMENT_PAGE_SIZE) } : {};
 }
 
 export const documentList = new DocumentListState();
