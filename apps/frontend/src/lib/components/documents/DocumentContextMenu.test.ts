@@ -12,6 +12,7 @@ describe('DocumentContextMenu', () => {
 		onDownloadArchive: vi.fn(),
 		onDownloadOriginal: vi.fn(),
 		onOpenInfo: vi.fn(),
+		onChooseFolder: vi.fn(),
 		onDelete: vi.fn()
 	};
 	const menu = () => screen.getByRole('menu', { name: 'Aktionen für Rechnung.pdf' });
@@ -28,6 +29,7 @@ describe('DocumentContextMenu', () => {
 		['Archiv öffnen', 'onOpenArchive'],
 		['Original herunterladen', 'onDownloadOriginal'],
 		['Archivversion herunterladen', 'onDownloadArchive'],
+		['In Ordner legen', 'onChooseFolder'],
 		['Information', 'onOpenInfo'],
 		['Löschen', 'onDelete']
 	] as const)('closes and runs only the action "%s"', async (name, action) => {

@@ -6,11 +6,13 @@
 	import './layout.css';
 	import AppHeader from '$lib/components/AppHeader.svelte';
 	import SideNav from '$lib/components/SideNav.svelte';
+	import FolderNotice from '$lib/components/folders/FolderNotice.svelte';
 	import DocumentViewer from '$lib/components/documents/DocumentViewer.svelte';
 	import { api, type DocumentDetails } from '$lib/api';
 	import { documentViewer } from '$lib/stores';
 	import { updateRecentDocument } from '$lib/state/recent-documents';
 	import { documentList } from '$lib/state/document-list.svelte';
+	import { folders } from '$lib/state/folders.svelte';
 	import { savedSearches } from '$lib/state/saved-searches.svelte';
 	import { tagsState } from '$lib/state/tags.svelte';
 	import { setSidebarContext } from '$lib/state/sidebar.svelte';
@@ -37,12 +39,14 @@
 			clearCurrentUser();
 			tagsState.reset();
 			savedSearches.reset();
+			folders.reset();
 			documentList.reset();
 			return;
 		}
 
-		// The navigation shows the pinned searches. Without them it still works.
+		// The navigation shows the pinned folders and their colors. Without them it still works.
 		void savedSearches.load().catch(() => undefined);
+		void tagsState.load().catch(() => undefined);
 
 		void api.getCurrentUser().then(setCurrentUser).catch(clearCurrentUser);
 	});
@@ -127,6 +131,7 @@
 			</main>
 		</div>
 	</div>
+	<FolderNotice />
 {/if}
 
 {#if $documentViewer}

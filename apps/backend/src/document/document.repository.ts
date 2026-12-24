@@ -170,6 +170,44 @@ export class DocumentRepository {
     });
   }
 
+  /**
+   * Keeps the tags that the document already has. Returns the added ones, or
+   * undefined if the document does not exist, is in the trash or belongs to
+   * someone else.
+   */
+  async addTagsForOwner(
+    id: string,
+    ownerId: string,
+    tagIds: string[],
+  ): Promise<string[] | undefined> {
+    return await this.db.transaction().execute(async (trx) => {
+      const document = await trx
+        .selectFrom('documents')
+        .select('id')
+        .where('id', '=', id)
+        .where('ownerId', '=', ownerId)
+        .where('deletedAt', 'is', null)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!document) return undefined;
+
+      const added = await trx
+        .insertInto('documentTags')
+        .columns(['documentId', 'tagId'])
+        .expression((eb) =>
+          eb
+            .selectFrom('tags')
+            .select([eb.val(id).$castTo<string>().as('documentId'), 'tags.id as tagId'])
+            .where('tags.ownerId', '=', ownerId)
+            .where('tags.id', 'in', tagIds),
+        )
+        .onConflict((conflict) => conflict.doNothing())
+        .returning('tagId')
+        .execute();
+      return added.map(({ tagId }) => tagId);
+    });
+  }
+
   async findTrashed(ownerId: string) {
     return await this.db
       .selectFrom('documents')

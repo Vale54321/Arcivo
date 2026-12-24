@@ -3,7 +3,11 @@
 	import { resolve } from '$app/paths';
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { DEFAULT_DOCUMENT_SORT, documentFilterToParams } from '@arcivo/api-contracts';
+	import {
+		acceptsDocuments,
+		DEFAULT_DOCUMENT_SORT,
+		documentFilterToParams
+	} from '@arcivo/api-contracts';
 	import {
 		api,
 		ApiError,
@@ -31,7 +35,12 @@
 		filterFromUrl,
 		isSameFilter
 	} from '$lib/components/filters/document-filter';
+	import { findOpenFolder, type Folder } from '$lib/components/folders/folder';
+	import FolderPickerModal from '$lib/components/folders/FolderPickerModal.svelte';
+	import YearTabs from '$lib/components/folders/YearTabs.svelte';
 	import { documentList } from '$lib/state/document-list.svelte';
+	import { addFailure, folders } from '$lib/state/folders.svelte';
+	import { savedSearches } from '$lib/state/saved-searches.svelte';
 	import { tagsState } from '$lib/state/tags.svelte';
 	import { updateRecentDocument } from '$lib/state/recent-documents';
 	import {
@@ -66,16 +75,23 @@
 	let ctxMenu = $state<{ x: number; y: number; doc: Document } | null>(null);
 	let infoDoc = $state<Document | DocumentDetails | null>(null);
 	let infoLoading = $state(false);
+	let folderDoc = $state.raw<Document | null>(null);
 
 	// The URL holds the filter, so that reloading, going back and sharing a link work.
 	// A new filter is assigned at once, because the URL follows a moment later.
 	let filter = $derived(filterFromUrl(page.url));
 	let filterKey = $derived(documentFilterToParams(filter).toString());
 	let filtered = $derived(describeFilter(filter, []).length > 0);
+	let openFolder = $derived(findOpenFolder(filter, savedSearches.all));
 	let resultLabel = $derived(
 		filtered
 			? `${documentList.total} Ergebnis${documentList.total === 1 ? '' : 'se'}`
 			: `${documentList.total} Dokument${documentList.total === 1 ? '' : 'e'}`
+	);
+	let emptyHint = $derived(
+		openFolder && acceptsDocuments(openFolder.filter)
+			? 'Hier ist noch nichts. Lade Dokumente hoch, oder lege vorhandene über ihr Menü in diesen Ordner.'
+			: undefined
 	);
 	let showSkeleton = $derived(documentList.loading && documentList.docs.length === 0);
 
@@ -252,9 +268,28 @@
 	async function uploadFiles(files: FileList) {
 		uploadResults = [];
 		// Copied before the first `await`, because the list can be emptied.
-		for (const file of Array.from(files)) {
-			await uploadFile(file);
+		const queue = Array.from(files);
+		const folder = await findUploadFolder();
+		for (const file of queue) {
+			await uploadFile(file, folder);
 		}
+	}
+
+	/** The open folder, if it can give its tags to the uploaded documents. */
+	async function findUploadFolder(): Promise<Folder | undefined> {
+		const target = filter;
+		if (target.tags && !savedSearches.loaded) {
+			try {
+				await savedSearches.load();
+			} catch {
+				addUploadMessage(
+					'Die Ordner konnten nicht geladen werden. Die Dokumente liegen nur unter „Dokumente“.',
+					'error'
+				);
+			}
+		}
+		const folder = findOpenFolder(target, savedSearches.all);
+		return folder && acceptsDocuments(folder.filter) ? folder : undefined;
 	}
 
 	async function computeChecksum(file: File): Promise<string> {
@@ -275,7 +310,7 @@
 		});
 	}
 
-	async function uploadFile(file: File) {
+	async function uploadFile(file: File, folder?: Folder) {
 		pendingFile = file.name;
 		uploadProgress = 0;
 		checksumming = true;
@@ -289,6 +324,7 @@
 					uploadProgress = percent;
 				}
 			});
+			if (folder) await addUploadToFolder(folder, result.id, file.name);
 			void documentList.reload();
 			if (result.status === 'duplicate') {
 				addUploadMessage(`"${file.name}" existiert bereits.`, 'info');
@@ -309,6 +345,15 @@
 			checksumming = false;
 			pendingFile = null;
 			uploadProgress = 0;
+		}
+	}
+
+	/** The upload itself has worked, so an error here must not look like a failed upload. */
+	async function addUploadToFolder(folder: Folder, documentId: string, name: string) {
+		try {
+			await folders.add(folder, documentId);
+		} catch (error) {
+			addUploadMessage(addFailure(error, name, folder), 'error');
 		}
 	}
 
@@ -383,6 +428,7 @@
 />
 
 <DocumentsPageHeader
+	folderName={openFolder?.name}
 	description={documentList.failed && documentList.docs.length === 0
 		? undefined
 		: filtered
@@ -395,6 +441,10 @@
 <input type="file" multiple bind:this={fileInput} onchange={onFileChange} class="sr-only" />
 
 <FilterBar {filter} {resultLabel} loading={documentList.loading} onChange={setFilter} />
+
+{#if openFolder && isListRoute()}
+	<YearTabs {filter} onChange={setFilter} />
+{/if}
 
 {#if documentList.failed}
 	<div
@@ -445,6 +495,7 @@
 			docs={documentList.docs}
 			loading={showSkeleton}
 			{filtered}
+			{emptyHint}
 			{mimeIcon}
 			sort={filter.sort ?? DEFAULT_DOCUMENT_SORT}
 			onSort={(sort) =>
@@ -465,6 +516,7 @@
 			docs={documentList.docs}
 			loading={showSkeleton}
 			{filtered}
+			{emptyHint}
 			{mimeIcon}
 			{formatSize}
 			{truncateFilename}
@@ -487,8 +539,13 @@
 	onDownloadArchive={downloadArchive}
 	onDownloadOriginal={downloadOriginal}
 	onOpenInfo={openInfo}
+	onChooseFolder={(doc) => (folderDoc = doc)}
 	onDelete={promptDeleteFromContext}
 />
+
+{#if folderDoc}
+	<FolderPickerModal doc={folderDoc} onClose={() => (folderDoc = null)} />
+{/if}
 
 <UploadToastPanel
 	{pendingFile}

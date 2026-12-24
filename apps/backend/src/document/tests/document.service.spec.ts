@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import type { DocumentTaskService } from 'jobs/document-task.service';
 import { JobService } from 'jobs/job.service';
 import { LoggingService } from 'logging/logging.service';
@@ -19,12 +19,14 @@ describe(DocumentService.name, () => {
   let assertOwned: jest.MockedFunction<TagService['assertOwned']>;
   let findByChecksum: jest.MockedFunction<DocumentRepository['findByChecksum']>;
   let restoreForOwner: jest.MockedFunction<DocumentRepository['restoreForOwner']>;
+  let addTagsForOwner: jest.MockedFunction<DocumentRepository['addTagsForOwner']>;
 
   const filterRepository = {
     findPage: jest.fn(),
     findQuickMatches: jest.fn(),
     findSummaries: jest.fn(),
     count: jest.fn(),
+    matches: jest.fn(),
   };
 
   const document: DocumentWithTags = {
@@ -57,11 +59,13 @@ describe(DocumentService.name, () => {
     assertOwned = jest.fn();
     findByChecksum = jest.fn();
     restoreForOwner = jest.fn();
+    addTagsForOwner = jest.fn();
     const repository = {
       updateMetadataForOwner,
       findByIdForOwner,
       findByChecksum,
       restoreForOwner,
+      addTagsForOwner,
     } as unknown as DocumentRepository;
     const loggingService = {
       setContext: jest.fn(),
@@ -208,6 +212,34 @@ describe(DocumentService.name, () => {
       BadRequestException,
     );
     expect(updateMetadataForOwner).not.toHaveBeenCalled();
+  });
+
+  it('gives a document the tags of a filter if it meets the other conditions', async () => {
+    const filter = { tags: [document.id], tagMode: 'all' as const, q: 'invoice' };
+    findByIdForOwner.mockResolvedValue(document);
+    filterRepository.matches.mockResolvedValue(true);
+    addTagsForOwner.mockResolvedValue([document.id]);
+
+    const added = await service.addToFilter(document.ownerId, document.id, filter, 'UTC');
+
+    expect(added).toMatchObject({ document: { id: document.id }, addedTagIds: [document.id] });
+    expect(assertOwned).toHaveBeenCalledWith(document.ownerId, [document.id]);
+    expect(filterRepository.matches).toHaveBeenCalledWith(
+      document.ownerId,
+      document.id,
+      { q: 'invoice' },
+      'UTC',
+    );
+  });
+
+  it('gives no tags to a document that would still not match', async () => {
+    findByIdForOwner.mockResolvedValue(document);
+    filterRepository.matches.mockResolvedValue(false);
+
+    await expect(
+      service.addToFilter(document.ownerId, document.id, { tags: [document.id], q: 'x' }, 'UTC'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(addTagsForOwner).not.toHaveBeenCalled();
   });
 
   it('accepts an upload with unknown content', async () => {

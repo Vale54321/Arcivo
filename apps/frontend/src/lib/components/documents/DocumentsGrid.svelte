@@ -2,6 +2,7 @@
 	import { Archive, Download, EllipsisVertical, Trash2, File as FileIcon } from '@lucide/svelte';
 	import type { Document, DocumentTag } from '$lib/api';
 	import { rememberScroll } from '$lib/state/document-list.svelte';
+	import { folders } from '$lib/state/folders.svelte';
 	import LoadMore from './LoadMore.svelte';
 	import { Button, Spinner } from '@arcivo/ui-components';
 	import DocumentThumbnail from './DocumentThumbnail.svelte';
@@ -13,6 +14,7 @@
 		docs,
 		loading,
 		filtered,
+		emptyHint,
 		mimeIcon,
 		formatSize,
 		truncateFilename,
@@ -28,6 +30,8 @@
 		docs: Document[];
 		loading: boolean;
 		filtered: boolean;
+		/** Shown instead of an empty list. */
+		emptyHint?: string;
 		mimeIcon: (mimeType: string) => typeof FileIcon;
 		formatSize: (bytes: number) => string;
 		truncateFilename: (name: string, maxLength?: number) => string;
@@ -63,7 +67,9 @@
 		<div
 			class="rounded-xl border border-neutral-200 bg-white px-4 py-16 text-center text-sm text-neutral-400 dark:border-neutral-800 dark:bg-neutral-900"
 		>
-			{#if filtered}
+			{#if emptyHint}
+				{emptyHint}
+			{:else if filtered}
 				<p class="mb-4">Kein Dokument passt zu diesem Filter.</p>
 				<Button onclick={onClearFilter}>Alle Dokumente anzeigen</Button>
 			{:else}
@@ -77,6 +83,7 @@
 					role="listitem"
 					class="group relative rounded-xl border border-neutral-200 bg-white p-3 transition-colors hover:border-neutral-300 hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-700 dark:hover:bg-neutral-800/60"
 					oncontextmenu={(e) => onOpenContextMenu(e, doc)}
+					{...folders.dragSource(doc)}
 				>
 					<button
 						class="mb-3 block w-full cursor-pointer overflow-hidden rounded-lg border border-neutral-100 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-800"

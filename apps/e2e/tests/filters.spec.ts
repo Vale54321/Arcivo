@@ -78,12 +78,12 @@ test('combines filters, keeps them in the URL and saves them', async ({ page }) 
   await page.keyboard.press('Escape');
   await expect(page.getByText('1 Ergebnis', { exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Suche speichern' }).click();
-  const saved = page.getByRole('dialog', { name: 'Gespeicherte Suchen' });
-  await saved.getByLabel('Aktuelle Suche speichern als').fill('Wohnen 2026');
+  await page.getByRole('button', { name: 'Als Ordner speichern' }).click();
+  const saved = page.getByRole('dialog', { name: 'Ordner verwalten' });
+  await saved.getByLabel('Aktuellen Filter als Ordner speichern').fill('Wohnen 2026');
   await saved.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(saved.getByRole('link', { name: 'Wohnen 2026' })).toBeVisible();
-  await takeScreenshot(page, 'saved-searches');
+  await takeScreenshot(page, 'manage-folders');
   await saved.getByRole('button', { name: 'Schließen' }).click();
 
   await page.getByRole('button', { name: 'Filter „Wohnung“ entfernen' }).click();
@@ -93,7 +93,7 @@ test('combines filters, keeps them in the URL and saves them', async ({ page }) 
   await page.getByRole('button', { name: 'Alles zurücksetzen' }).click();
   await expect(page.getByText('3 Dokumente gespeichert')).toBeVisible();
 
-  // The saved search brings back the whole filter.
+  // The folder brings back the whole filter.
   await openSidebarOnSmallScreen(page);
   await page.getByRole('navigation').getByRole('link', { name: 'Wohnen 2026' }).click();
   await expect(page.getByText('1 Ergebnis', { exact: true })).toBeVisible();
@@ -101,7 +101,7 @@ test('combines filters, keeps them in the URL and saves them', async ({ page }) 
   await expect(documentCard(page, 'strom.txt')).toBeVisible();
 });
 
-test('filters by text and tag, and manages saved searches', async ({ page }) => {
+test('filters by text and tag, and manages folders', async ({ page }) => {
   const headers = await logInAsNewUser(page);
   await createDocuments(page, headers);
 
@@ -117,9 +117,9 @@ test('filters by text and tag, and manages saved searches', async ({ page }) => 
   await page.getByRole('combobox', { name: 'Sortierung' }).selectOption('Älteste zuerst');
   await expect(page.getByRole('main').getByRole('listitem').first()).toContainText('gas.txt');
 
-  await page.getByRole('button', { name: 'Suche speichern' }).click();
-  const saved = page.getByRole('dialog', { name: 'Gespeicherte Suchen' });
-  await saved.getByLabel('Aktuelle Suche speichern als').fill('Wohnen');
+  await page.getByRole('button', { name: 'Als Ordner speichern' }).click();
+  const saved = page.getByRole('dialog', { name: 'Ordner verwalten' });
+  await saved.getByLabel('Aktuellen Filter als Ordner speichern').fill('Wohnen');
   await saved.getByRole('button', { name: 'Speichern', exact: true }).click();
   await saved.getByRole('button', { name: '„Wohnen“ umbenennen' }).click();
   await saved.getByLabel('Neuer Name').fill('Zuhause');
@@ -127,5 +127,5 @@ test('filters by text and tag, and manages saved searches', async ({ page }) => 
   await expect(saved.getByRole('link', { name: 'Zuhause' })).toContainText('Älteste zuerst');
   await saved.getByRole('button', { name: '„Zuhause“ löschen' }).click();
   await saved.getByRole('button', { name: 'Löschen', exact: true }).click();
-  await expect(saved.getByText('Du hast noch keine Suche gespeichert.')).toBeVisible();
+  await expect(saved.getByText('Du hast noch keinen Ordner.')).toBeVisible();
 });

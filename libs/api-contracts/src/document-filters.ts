@@ -143,6 +143,14 @@ const timeZoneSchema = z
     }
   }, 'must be the name of a time zone');
 
+export const timeZoneQuerySchema = z
+  .object({
+    /** Decides when a day begins. */
+    timeZone: timeZoneSchema.default('UTC'),
+  })
+  .strict();
+export type TimeZoneQuery = z.infer<typeof timeZoneQuerySchema>;
+
 /** The query of `GET /document/filter`: the filter as URL parameters and the page to load. */
 export const documentPageQuerySchema = z
   .record(z.string(), z.string())
@@ -164,6 +172,15 @@ export const documentPageQuerySchema = z
     }),
   );
 export type DocumentPageQuery = z.infer<typeof documentPageQuerySchema>;
+
+/** The years of the matching documents, newest first. */
+export const documentYearsResponseSchema = z.array(
+  z.object({
+    year: z.number().int(),
+    documentCount: z.number().int().positive(),
+  }),
+);
+export type DocumentYearsResponse = z.infer<typeof documentYearsResponseSchema>;
 
 export const filteredDocumentResponseSchema = documentSummaryResponseSchema.extend({
   /** Where the text was found; null without a text search. */

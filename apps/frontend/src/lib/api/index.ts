@@ -1,6 +1,7 @@
 export { ApiError, ArcivoApi, createApiClient } from './client';
 export type { ApiClientOptions, FetchLike, SessionState } from './client';
 export type {
+	AddToFolderResult,
 	Document,
 	AccessTokenResponse,
 	CreateSavedSearchInput,
@@ -13,7 +14,9 @@ export type {
 	DocumentSort,
 	DocumentTag,
 	DocumentType,
+	DocumentYear,
 	FilteredDocument,
+	FolderContent,
 	LinkedIdentity,
 	LoginOptions,
 	MatchType,

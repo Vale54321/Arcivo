@@ -8,6 +8,7 @@
 	import { documentsHref } from '$lib/components/filters/document-filter';
 	import TagChip from '$lib/components/tags/TagChip.svelte';
 	import TagEditorModal from '$lib/components/tags/TagEditorModal.svelte';
+	import { savedSearches } from '$lib/state/saved-searches.svelte';
 	import { tagsState } from '$lib/state/tags.svelte';
 
 	let loading = $state(true);
@@ -53,9 +54,14 @@
 		return `${count} Dokument${count === 1 ? '' : 'e'}`;
 	}
 
-	function deleteMessage({ name, documentCount }: Tag): string {
-		if (documentCount === 0) return `„${name}“ wird gelöscht.`;
-		return `„${name}“ wird gelöscht und von ${countLabel(documentCount)} entfernt. Die Dokumente selbst bleiben erhalten.`;
+	function deleteMessage({ id, name, documentCount }: Tag): string {
+		const affected = savedSearches.all
+			.filter(({ filter }) => filter.tags?.includes(id))
+			.map((folder) => `„${folder.name}“`);
+		const folders =
+			affected.length > 0 ? ` Diese Ordner brauchen ihn: ${affected.join(', ')}.` : '';
+		if (documentCount === 0) return `„${name}“ wird gelöscht.${folders}`;
+		return `„${name}“ wird gelöscht und von ${countLabel(documentCount)} entfernt. Die Dokumente selbst bleiben erhalten.${folders}`;
 	}
 </script>
 

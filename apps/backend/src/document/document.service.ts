@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { unlink } from 'node:fs/promises';
 import { access } from 'node:fs/promises';
 import { constants } from 'node:fs';
@@ -6,6 +11,9 @@ import 'multer';
 import { BaseService } from 'logging/base.service';
 import { LoggingService } from 'logging/logging.service';
 import {
+  acceptsDocuments,
+  type AddToSavedSearchResponse,
+  type DocumentFilter,
   type DocumentMatchType,
   type DocumentPageQuery,
   type DocumentPageResponse,
@@ -14,6 +22,7 @@ import {
   type DocumentSummaryResponse,
   type DocumentUploadRequest,
   type DocumentUploadResponse,
+  type DocumentYearsResponse,
   type UpdateDocumentRequest,
 } from '@arcivo/api-contracts';
 import { FileHashService } from './services/file-hash.service';
@@ -30,6 +39,9 @@ import { TagService } from 'tag/tag.service';
 
 /** More than anyone reads in the search dialog. The document list shows all matches. */
 const MAX_SEARCH_RESULTS = 50;
+
+/** As many as are visible in the picture of a folder. */
+const MAX_PREVIEWS = 3;
 
 @Injectable()
 export class DocumentService extends BaseService {
@@ -285,6 +297,58 @@ export class DocumentService extends BaseService {
       total,
       nextCursor: ids.length > limit ? (pageIds.at(-1) ?? null) : null,
     };
+  }
+
+  async getYears(
+    ownerId: string,
+    { cursor: _cursor, limit: _limit, timeZone, ...filter }: DocumentPageQuery,
+  ): Promise<DocumentYearsResponse> {
+    const years = await this.filterRepository.countByYear(ownerId, filter, timeZone);
+    return years.map(({ year, documentCount }) => ({
+      year,
+      documentCount: Number(documentCount),
+    }));
+  }
+
+  /** How many documents match, and a few of them to show. */
+  async summarize(
+    ownerId: string,
+    filter: DocumentFilter,
+    timeZone: string,
+  ): Promise<{ documentCount: number; previewIds: string[] }> {
+    const [documentCount, previewIds] = await Promise.all([
+      this.filterRepository.count(ownerId, filter, timeZone),
+      this.filterRepository.findPreviewIds(ownerId, filter, timeZone, MAX_PREVIEWS),
+    ]);
+    return { documentCount, previewIds };
+  }
+
+  /**
+   * Gives a document the tags of the filter, so that it matches. Changes nothing
+   * if it would still not match because of another condition.
+   */
+  async addToFilter(
+    ownerId: string,
+    id: string,
+    filter: DocumentFilter,
+    timeZone: string,
+  ): Promise<AddToSavedSearchResponse> {
+    const { tags, tagMode: _tagMode, ...conditions } = filter;
+    if (!tags || !acceptsDocuments(filter)) {
+      throw new ConflictException('Only searches with definite tags accept documents');
+    }
+    await this.tagService.assertOwned(ownerId, tags);
+
+    const document = await this.documentRepository.findByIdForOwner(id, ownerId);
+    if (!document) throw new NotFoundException(`Document ${id} not found`);
+    if (!(await this.filterRepository.matches(ownerId, id, conditions, timeZone))) {
+      throw new ConflictException('The document does not meet the other conditions');
+    }
+
+    const addedTagIds = await this.documentRepository.addTagsForOwner(id, ownerId, tags);
+    const updated = await this.documentRepository.findByIdForOwner(id, ownerId);
+    if (!addedTagIds || !updated) throw new NotFoundException(`Document ${id} not found`);
+    return { document: toSummaryResponse(updated), addedTagIds };
   }
 
   private toSearchResult({

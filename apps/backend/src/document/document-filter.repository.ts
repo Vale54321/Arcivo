@@ -82,6 +82,52 @@ export class DocumentFilterRepository {
     return Number(count);
   }
 
+  async matches(
+    ownerId: string,
+    id: string,
+    filter: DocumentFilter,
+    timeZone: string,
+  ): Promise<boolean> {
+    const document = await this.filtered(ownerId, filter, timeZone)
+      .select('documents.id')
+      .where('documents.id', '=', id)
+      .executeTakeFirst();
+    return document !== undefined;
+  }
+
+  /** The newest documents that have a thumbnail. */
+  async findPreviewIds(
+    ownerId: string,
+    filter: DocumentFilter,
+    timeZone: string,
+    limit: number,
+  ): Promise<string[]> {
+    const documents = await this.filtered(ownerId, filter, timeZone)
+      .select('documents.id')
+      .where('documents.hasThumbnail', '=', true)
+      .orderBy('documents.effectiveDate', 'desc')
+      .orderBy('documents.createdAt', 'desc')
+      .orderBy('documents.id', 'desc')
+      .limit(limit)
+      .execute();
+    return documents.map(({ id }) => id);
+  }
+
+  /** Uses the same dates as the filters `dateFrom` and `dateTo`. */
+  async countByYear(ownerId: string, filter: DocumentFilter, timeZone: string) {
+    return await this.filtered(ownerId, filter, timeZone)
+      .select((eb) => [
+        sql<number>`extract(year FROM coalesce(
+          documents.document_date::timestamp,
+          documents.file_created_at AT TIME ZONE ${timeZone}
+        ))::int`.as('year'),
+        eb.fn.countAll().as('documentCount'),
+      ])
+      .groupBy(sql`1`)
+      .orderBy(sql`1`, 'desc')
+      .execute();
+  }
+
   /**
    * Loads the documents in the order of the IDs. This is separate from
    * `findPage`, so that long texts are only compared for documents of the page.

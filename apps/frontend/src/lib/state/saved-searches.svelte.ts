@@ -9,7 +9,7 @@ function sorted(searches: SavedSearch[]): SavedSearch[] {
 	return [...searches].sort((left, right) => left.name.localeCompare(right.name, 'de'));
 }
 
-/** The saved searches of the user, shared by the navigation and the dialog. */
+/** The saved searches of the user. People see them as folders. */
 class SavedSearchesState {
 	all = $state.raw<SavedSearch[]>([]);
 	loaded = $state(false);
@@ -25,9 +25,10 @@ class SavedSearchesState {
 		this.loaded = true;
 	}
 
-	async create(input: CreateSavedSearchInput): Promise<void> {
+	async create(input: CreateSavedSearchInput): Promise<SavedSearch> {
 		const search = await api.createSavedSearch(input);
 		this.all = sorted([...this.all.filter(({ id }) => id !== search.id), search]);
+		return search;
 	}
 
 	async update(id: string, input: UpdateSavedSearchInput): Promise<void> {

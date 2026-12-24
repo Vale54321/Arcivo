@@ -16,6 +16,8 @@ import {
 import { clearAccessToken, setAccessToken } from '$lib/auth';
 import { events, type AppEventName } from '$lib/events';
 import { documentList } from '$lib/state/document-list.svelte';
+import { folders } from '$lib/state/folders.svelte';
+import { savedSearches } from '$lib/state/saved-searches.svelte';
 import { documentViewer } from '$lib/stores';
 import { setUrl } from '$lib/testing/app-state.svelte';
 import { createDeferred, createDocument } from '$lib/testing/fixtures';
@@ -103,6 +105,8 @@ describe('documents page', () => {
 		vi.spyOn(api, 'getTags').mockResolvedValue([]);
 		setUrl('/');
 		documentList.reset();
+		savedSearches.reset();
+		folders.reset();
 		documentViewer.set(null);
 	});
 
@@ -373,6 +377,38 @@ describe('documents page', () => {
 			} finally {
 				vi.useRealTimers();
 			}
+		});
+
+		it('puts documents into the open folder, even if it is still loading', async () => {
+			const tag = '55555555-5555-4555-8555-555555555555';
+			const folder = {
+				id: '66666666-6666-4666-8666-666666666666',
+				name: 'Wohnung',
+				filter: { tags: [tag] },
+				pinned: true,
+				createdAt: '2026-12-24T12:00:00.000Z'
+			};
+			vi.spyOn(api, 'getSavedSearches').mockResolvedValue([folder]);
+			vi.spyOn(api, 'getDocumentYears').mockResolvedValue([]);
+			const addToFolder = vi
+				.spyOn(api, 'addToFolder')
+				.mockResolvedValueOnce({ document: letter, addedTagIds: [tag] })
+				.mockRejectedValueOnce(new ApiError(500, 'Kaputt'));
+			uploadDocument.mockResolvedValue({ status: 'created', id: letter.id });
+			setUrl(`/documents/?tags=${tag}`);
+			await renderList();
+
+			await uploadFiles('Brief.docx', 'Zweiter.docx');
+
+			expect(await screen.findByText('"Zweiter.docx" erfolgreich hochgeladen!')).toBeTruthy();
+			expect(addToFolder.mock.calls).toEqual([
+				[folder.id, letter.id],
+				[folder.id, letter.id]
+			]);
+			expect(
+				screen.getByText('„Zweiter.docx“ konnte nicht in „Wohnung“ gelegt werden.')
+			).toBeTruthy();
+			expect(screen.getByRole('heading', { name: 'Wohnung' })).toBeTruthy();
 		});
 
 		it('continues with the next file after an error', async () => {

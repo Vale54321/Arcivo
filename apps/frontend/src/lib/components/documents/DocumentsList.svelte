@@ -10,6 +10,7 @@
 	} from '@lucide/svelte';
 	import type { Document, DocumentSort, DocumentTag } from '$lib/api';
 	import { rememberScroll } from '$lib/state/document-list.svelte';
+	import { folders } from '$lib/state/folders.svelte';
 	import LoadMore from './LoadMore.svelte';
 	import { Button, Spinner } from '@arcivo/ui-components';
 	import DocumentThumbnail from './DocumentThumbnail.svelte';
@@ -21,6 +22,7 @@
 		docs,
 		loading,
 		filtered,
+		emptyHint,
 		sort,
 		onSort,
 		mimeIcon,
@@ -38,6 +40,8 @@
 		docs: Document[];
 		loading: boolean;
 		filtered: boolean;
+		/** Shown instead of an empty list. */
+		emptyHint?: string;
 		sort: DocumentSort;
 		onSort: (sort: DocumentSort) => void;
 		mimeIcon: (mimeType: string) => typeof FileIcon;
@@ -158,7 +162,9 @@
 			{:else if docs.length === 0}
 				<tr class="flex">
 					<td class="flex-1 px-4 py-16 text-center text-sm text-neutral-400">
-						{#if filtered}
+						{#if emptyHint}
+							{emptyHint}
+						{:else if filtered}
 							<p class="mb-4">Kein Dokument passt zu diesem Filter.</p>
 							<Button onclick={onClearFilter}>Alle Dokumente anzeigen</Button>
 						{:else}
@@ -172,6 +178,7 @@
 						class="group flex cursor-pointer items-center border-b border-neutral-100 transition-colors hover:bg-neutral-50 dark:border-neutral-800/60 dark:hover:bg-neutral-800/40"
 						onclick={() => onOpenArchive(doc)}
 						oncontextmenu={(e) => onOpenContextMenu(e, doc)}
+						{...folders.dragSource(doc)}
 					>
 						<td class="w-14 shrink-0 px-4 py-3">
 							{#if doc.hasThumbnail}

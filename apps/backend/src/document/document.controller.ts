@@ -48,6 +48,7 @@ import {
   type DocumentTaskResponse,
   type DocumentUploadRequest as DocumentUploadMetadataRequest,
   type DocumentUploadResponse,
+  type DocumentYearsResponse,
   type IdParams,
   type TrashedDocumentResponse,
   type UpdateDocumentRequest,
@@ -149,6 +150,21 @@ export class DocumentController {
     @Query(new ZodValidationPipe(documentPageQuerySchema)) query: DocumentPageQuery,
   ): Promise<DocumentPageResponse> {
     return await this.service.filterDocuments(user.id, query);
+  }
+
+  @Get('filter/years')
+  @ApiOperation({
+    summary: 'Count the documents of each year, with the same filters as the list',
+    description: '`cursor`, `limit` and `sort` have no effect.',
+  })
+  @ApiFilterQueries()
+  @ApiResponse({ status: 200, description: 'Years returned, newest first' })
+  @ApiResponse({ status: 400, description: 'Invalid filter' })
+  async getYears(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodValidationPipe(documentPageQuerySchema)) query: DocumentPageQuery,
+  ): Promise<DocumentYearsResponse> {
+    return await this.service.getYears(user.id, query);
   }
 
   @Get('search')

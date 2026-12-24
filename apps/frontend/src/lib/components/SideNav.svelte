@@ -1,22 +1,13 @@
 <script lang="ts">
 	import { getSidebarContext } from '$lib/state/sidebar.svelte';
-	import {
-		Bookmark,
-		Files,
-		FolderOpen,
-		Settings,
-		Tag,
-		Trash2,
-		X,
-		type LucideIcon
-	} from '@lucide/svelte';
+	import { Files, FolderOpen, Settings, Tag, Trash2, X, type LucideIcon } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import {
-		documentsHref,
-		filterFromUrl,
-		isSameFilter
-	} from '$lib/components/filters/document-filter';
+	import { documentsHref, filterFromUrl } from '$lib/components/filters/document-filter';
+	import { acceptsDocuments } from '@arcivo/api-contracts';
+	import { findOpenFolder, type Folder } from '$lib/components/folders/folder';
+	import FolderIcon from '$lib/components/folders/FolderIcon.svelte';
+	import { folders } from '$lib/state/folders.svelte';
 	import UserAvatar from '$lib/components/users/UserAvatar.svelte';
 	import { savedSearches } from '$lib/state/saved-searches.svelte';
 	import { currentUser } from '$lib/state/current-user';
@@ -26,9 +17,8 @@
 
 	type MenuItem = {
 		name: string;
-		href?: '/documents/' | '/tags' | '/trash' | '/settings';
+		href?: '/documents/' | '/folders' | '/tags' | '/trash' | '/settings';
 		icon: LucideIcon;
-		soon?: boolean;
 	};
 
 	const navItems: MenuItem[] = [
@@ -37,7 +27,7 @@
 			icon: Files,
 			href: '/documents/'
 		},
-		{ name: 'Sammlungen', icon: FolderOpen, soon: true },
+		{ name: 'Ordner', icon: FolderOpen, href: '/folders' },
 		{ name: 'Tags', icon: Tag, href: '/tags' },
 		{ name: 'Papierkorb', icon: Trash2, href: '/trash' }
 	];
@@ -52,11 +42,39 @@
 	const accountIsActive = $derived(page.url.pathname.startsWith('/account'));
 	const settingsIsActive = $derived(page.url.pathname.startsWith('/settings'));
 
-	const activeSearch = $derived.by(() => {
-		if (!isActivePath('/documents/')) return undefined;
-		const filter = filterFromUrl(page.url);
-		return savedSearches.pinned.find((search) => isSameFilter(search.filter, filter));
-	});
+	const openFolder = $derived(
+		isActivePath('/documents/')
+			? findOpenFolder(filterFromUrl(page.url), savedSearches.all)
+			: undefined
+	);
+	/** The pinned folder under the dragged document. */
+	let dropTarget = $state<string | null>(null);
+
+	function isTarget(folder: Folder): boolean {
+		return folders.dragged !== null && acceptsDocuments(folder.filter);
+	}
+
+	function onDragOver(event: DragEvent, folder: Folder) {
+		if (!isTarget(folder)) return;
+		event.preventDefault();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+		dropTarget = folder.id;
+	}
+
+	function onDragLeave(event: DragEvent, folder: Folder) {
+		// Moving over the text inside of the item also counts as leaving it.
+		const inside = (event.currentTarget as Element).contains(event.relatedTarget as Node | null);
+		if (!inside && dropTarget === folder.id) dropTarget = null;
+	}
+
+	function onDrop(event: DragEvent, folder: Folder) {
+		const doc = folders.dragged;
+		dropTarget = null;
+		if (!doc || !isTarget(folder)) return;
+		event.preventDefault();
+		folders.dragged = null;
+		void folders.drop(folder, doc);
+	}
 
 	function isActivePath(path: string): boolean {
 		// The start page shows the documents as well.
@@ -64,9 +82,11 @@
 		return page.url.pathname.startsWith(path);
 	}
 
-	function isActive(href?: string, soon = false): boolean {
-		if (soon || !href) return false;
-		if (href === '/documents/' && activeSearch) return false;
+	function isActive(href?: string): boolean {
+		if (!href) return false;
+		if (href === '/documents/' && openFolder) return false;
+		// A pinned folder is marked itself.
+		if (href === '/folders' && openFolder && !openFolder.pinned) return true;
 		return href === '/' ? page.url.pathname === '/' : isActivePath(href);
 	}
 </script>
@@ -109,10 +129,7 @@
 				<NavItem
 					label={item.name}
 					href={item.href ? resolve(item.href) : undefined}
-					active={isActive(item.href, item.soon)}
-					disabled={item.soon}
-					badge={item.soon ? 'Soon' : undefined}
-					title={item.soon ? 'Demnächst verfügbar' : undefined}
+					active={isActive(item.href)}
 				>
 					{#snippet leading()}
 						<Icon size={18} />
@@ -123,25 +140,37 @@
 	</ul>
 
 	{#if savedSearches.pinned.length > 0}
-		<section aria-labelledby="pinned-searches" class="mt-6 flex min-h-0 flex-col">
+		<section aria-labelledby="pinned-folders" class="mt-6 flex min-h-0 flex-col">
 			<h2
-				id="pinned-searches"
+				id="pinned-folders"
 				class="px-5 pb-1.5 text-xs font-medium text-neutral-400 dark:text-neutral-500"
 			>
-				Gespeicherte Suchen
+				{folders.dragged ? 'In einen Ordner ziehen' : 'Angeheftete Ordner'}
 			</h2>
 			<ul class="flex flex-col gap-0.5 overflow-y-auto px-2 pb-2">
-				{#each savedSearches.pinned as search (search.id)}
+				{#each savedSearches.pinned as folder (folder.id)}
 					<!-- On small screens the navigation covers the results. -->
 					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-					<li onclick={() => sidebar.close()}>
+					<li
+						onclick={() => sidebar.close()}
+						ondragover={(event) => onDragOver(event, folder)}
+						ondragleave={(event) => onDragLeave(event, folder)}
+						ondrop={(event) => onDrop(event, folder)}
+						class="rounded-lg transition-colors {dropTarget === folder.id
+							? 'bg-red-100 ring-2 ring-red-500 ring-inset dark:bg-red-950'
+							: isTarget(folder)
+								? 'ring-1 ring-neutral-300 ring-inset dark:ring-neutral-700'
+								: folders.dragged
+									? 'opacity-40'
+									: ''}"
+					>
 						<NavItem
-							label={search.name}
-							href={documentsHref(search.filter)}
-							active={search.id === activeSearch?.id}
-							title={search.name}
+							label={folder.name}
+							href={documentsHref(folder.filter)}
+							active={folder.id === openFolder?.id}
+							title={folder.name}
 						>
-							{#snippet leading()}<Bookmark size={18} />{/snippet}
+							{#snippet leading()}<FolderIcon {folder} />{/snippet}
 						</NavItem>
 					</li>
 				{/each}

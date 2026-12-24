@@ -1,6 +1,13 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import { ArrowDownUp, Bookmark, BookmarkCheck, SlidersHorizontal, X } from '@lucide/svelte';
+	import {
+		ArrowDownUp,
+		Folder,
+		FolderCheck,
+		FolderPlus,
+		SlidersHorizontal,
+		X
+	} from '@lucide/svelte';
 	import { DEFAULT_DOCUMENT_SORT, DOCUMENT_SORTS } from '@arcivo/api-contracts';
 	import { Button, Input } from '@arcivo/ui-components';
 	import type { DocumentFilter, DocumentSort } from '$lib/api';
@@ -37,7 +44,7 @@
 		savedSearches.all.find((search) => isSameFilter(search.filter, filter))
 	);
 
-	// Back, links and saved searches change the text from outside.
+	// Back, links and folders change the text from outside.
 	let appliedText = $derived(filter.q ?? '');
 	$effect(() => {
 		const applied = appliedText;
@@ -128,13 +135,13 @@
 			iconOnly
 			onclick={() => (savedOpen = true)}
 			aria-haspopup="dialog"
-			aria-label="Gespeicherte Suchen"
-			title={savedSearch ? `Gespeichert als „${savedSearch.name}“` : 'Gespeicherte Suchen'}
+			aria-label="Ordner verwalten"
+			title={savedSearch ? `Ordner „${savedSearch.name}“` : 'Ordner verwalten'}
 		>
 			{#if savedSearch}
-				<BookmarkCheck size={16} class="text-red-600 dark:text-red-400" />
+				<FolderCheck size={16} class="text-red-600 dark:text-red-400" />
 			{:else}
-				<Bookmark size={16} />
+				<Folder size={16} />
 			{/if}
 		</Button>
 	</div>
@@ -167,8 +174,8 @@
 					onclick={() => (savedOpen = true)}
 					class="ml-auto inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded px-1.5 text-xs font-semibold text-red-600 underline-offset-2 hover:underline dark:text-red-400"
 				>
-					<Bookmark size={13} aria-hidden="true" />
-					Suche speichern
+					<FolderPlus size={13} aria-hidden="true" />
+					Als Ordner speichern
 				</button>
 			{/if}
 		</div>

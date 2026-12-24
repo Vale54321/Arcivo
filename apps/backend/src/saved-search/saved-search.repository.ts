@@ -20,6 +20,15 @@ export class SavedSearchRepository {
       .execute();
   }
 
+  async findByIdForOwner(id: string, ownerId: string): Promise<SavedSearchEntity | undefined> {
+    return await this.db
+      .selectFrom('savedSearches')
+      .selectAll()
+      .where('id', '=', id)
+      .where('ownerId', '=', ownerId)
+      .executeTakeFirst();
+  }
+
   async create(data: NewSavedSearch): Promise<SavedSearchEntity> {
     return await this.db
       .insertInto('savedSearches')

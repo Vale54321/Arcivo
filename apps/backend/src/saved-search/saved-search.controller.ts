@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -19,15 +20,22 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
 import {
+  addToSavedSearchRequestSchema,
   createSavedSearchRequestSchema,
   idParamsSchema,
+  timeZoneQuerySchema,
   updateSavedSearchRequestSchema,
+  type AddToSavedSearchRequest,
+  type AddToSavedSearchResponse,
   type CreateSavedSearchRequest,
   type IdParams,
+  type SavedSearchContentResponse,
   type SavedSearchResponse,
+  type TimeZoneQuery,
   type UpdateSavedSearchRequest,
 } from '@arcivo/api-contracts';
 import { CurrentUser } from 'auth/decorators/current-user.decorator';
@@ -48,6 +56,39 @@ export class SavedSearchController {
   @ApiOkResponse({ description: 'Saved searches returned' })
   async findAll(@CurrentUser() user: AuthenticatedUser): Promise<SavedSearchResponse[]> {
     return await this.savedSearchService.findAll(user.id);
+  }
+
+  @Get('contents')
+  @ApiOperation({ summary: 'Count the documents of each saved search, to show them as folders' })
+  @ApiQuery({
+    name: 'timeZone',
+    required: false,
+    description: 'Decides when a day begins, such as Europe/Berlin (default: UTC)',
+  })
+  @ApiOkResponse({ description: 'Contents returned' })
+  async getContents(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodValidationPipe(timeZoneQuerySchema)) { timeZone }: TimeZoneQuery,
+  ): Promise<SavedSearchContentResponse[]> {
+    return await this.savedSearchService.getContents(user.id, timeZone);
+  }
+
+  @Post(':id/documents')
+  @ApiOperation({ summary: 'Give a document the tags of a saved search, so that it is in it' })
+  @ApiParam({ name: 'id', description: 'Saved search UUID' })
+  @ApiOkResponse({ description: 'Document added' })
+  @ApiBadRequestResponse({ description: 'A tag of the search does not exist anymore' })
+  @ApiNotFoundResponse({ description: 'Saved search or document not found' })
+  @ApiConflictResponse({
+    description: 'The search has no definite tags, or the document fails its other conditions',
+  })
+  @HttpCode(200)
+  async addDocument(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param(new ZodValidationPipe(idParamsSchema)) params: IdParams,
+    @Body(new ZodValidationPipe(addToSavedSearchRequestSchema)) dto: AddToSavedSearchRequest,
+  ): Promise<AddToSavedSearchResponse> {
+    return await this.savedSearchService.addDocument(user.id, params.id, dto);
   }
 
   @Post()

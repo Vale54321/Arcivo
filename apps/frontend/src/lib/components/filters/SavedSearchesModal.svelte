@@ -51,7 +51,7 @@
 	}
 
 	/** Returns whether it worked. A name that is taken is reported at the given field. */
-	async function run(action: () => Promise<void>, onNameTaken?: () => void): Promise<boolean> {
+	async function run(action: () => Promise<unknown>, onNameTaken?: () => void): Promise<boolean> {
 		if (busy) return false;
 		busy = true;
 		error = '';
@@ -97,7 +97,7 @@
 	}
 </script>
 
-<Modal open {onClose} title="Gespeicherte Suchen" dismissOnEscape={!busy}>
+<Modal open {onClose} title="Ordner verwalten" dismissOnEscape={!busy}>
 	{#if current && !alreadySaved && savedSearches.loaded}
 		<form
 			onsubmit={save}
@@ -106,7 +106,7 @@
 		>
 			<Input
 				id="{uid}-name"
-				label="Aktuelle Suche speichern als"
+				label="Aktuellen Filter als Ordner speichern"
 				bind:value={name}
 				error={nameError}
 				hint={current}
@@ -131,7 +131,7 @@
 
 	{#if loadFailed}
 		<div class="flex flex-col items-center gap-3 py-6 text-sm text-neutral-500">
-			<p role="alert">Die gespeicherten Suchen konnten nicht geladen werden.</p>
+			<p role="alert">Die Ordner konnten nicht geladen werden.</p>
 			<Button onclick={() => void load()}>Erneut versuchen</Button>
 		</div>
 	{:else if !savedSearches.loaded}
@@ -139,8 +139,8 @@
 	{:else if savedSearches.all.length === 0}
 		<p class="py-4 text-center text-sm text-neutral-500 dark:text-neutral-400">
 			{current
-				? 'Du hast noch keine Suche gespeichert.'
-				: 'Filtere deine Dokumente. Danach kannst du die Suche hier speichern.'}
+				? 'Du hast noch keinen Ordner.'
+				: 'Filtere deine Dokumente. Danach kannst du den Filter hier als Ordner speichern.'}
 		</p>
 	{:else}
 		<ul class="-mx-2 flex flex-col gap-1">
@@ -166,8 +166,8 @@
 						<div class="flex flex-wrap items-center justify-end gap-2">
 							<p class="min-w-0 flex-1 text-sm break-words text-neutral-700 dark:text-neutral-200">
 								{row.mode === 'delete'
-									? `„${search.name}“ löschen?`
-									: `„${search.name}“ durch die aktuelle Suche ersetzen?`}
+									? `„${search.name}“ löschen? Dokumente und Tags bleiben erhalten.`
+									: `Die Regeln von „${search.name}“ durch den aktuellen Filter ersetzen?`}
 							</p>
 							<Button size="sm" onclick={() => (row = null)}>Abbrechen</Button>
 							<Button
@@ -218,8 +218,8 @@
 										variant="ghost"
 										iconOnly
 										onclick={() => (row = { id: search.id, mode: 'overwrite' })}
-										aria-label={`„${search.name}“ durch die aktuelle Suche ersetzen`}
-										title="Durch die aktuelle Suche ersetzen"
+										aria-label={`Regeln von „${search.name}“ durch den aktuellen Filter ersetzen`}
+										title="Durch den aktuellen Filter ersetzen"
 									>
 										<RefreshCw size={15} />
 									</Button>

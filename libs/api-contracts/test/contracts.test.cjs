@@ -154,6 +154,21 @@ test('saved searches need a name and a filter', () => {
   assert.equal(schema.safeParse({ name: ' ', filter: { q: 'Beleg' } }).success, false);
 });
 
+test('only searches with definite tags accept documents', () => {
+  const [home, tax] = ['Wohnung', 'Steuer'];
+  for (const [filter, expected] of [
+    [{ tags: [home] }, true],
+    [{ tags: [home, tax] }, true],
+    [{ tags: [home], tagMode: 'any' }, true],
+    [{ tags: [home, tax], tagMode: 'any' }, false],
+    [{ tags: [home], untagged: true }, false],
+    [{ q: 'Beleg' }, false],
+    [{}, false],
+  ]) {
+    assert.equal(contracts.acceptsDocuments(filter), expected, JSON.stringify(filter));
+  }
+});
+
 test('trashed documents may have no purge date', () => {
   const trashed = {
     id,

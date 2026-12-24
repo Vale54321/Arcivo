@@ -146,6 +146,7 @@
 		? 'awaiting-analysis'
 		: ''}"
 	loading="lazy"
+	draggable="false"
 	onload={analyzeLuminance}
 	onerror={() => setLuminance('dark', false)}
 />

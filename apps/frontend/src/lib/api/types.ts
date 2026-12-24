@@ -1,5 +1,6 @@
 import type {
 	AccessTokenResponse,
+	AddToSavedSearchResponse,
 	AuthorizationUrlResponse,
 	CreateSavedSearchRequest,
 	CreateTagRequest,
@@ -16,10 +17,12 @@ import type {
 	DocumentType,
 	DocumentUploadResponse,
 	DocumentUploadStatus,
+	DocumentYearsResponse,
 	FilteredDocumentResponse,
 	IdentityResponse,
 	LoginOptionsResponse,
 	ResetUserPasswordRequest,
+	SavedSearchContentResponse,
 	SavedSearchResponse,
 	SerializedBuffer,
 	SettingChanges,
@@ -45,6 +48,9 @@ export type DocumentPage = DocumentPageResponse;
 export type SavedSearch = SavedSearchResponse;
 export type CreateSavedSearchInput = CreateSavedSearchRequest;
 export type UpdateSavedSearchInput = UpdateSavedSearchRequest;
+export type FolderContent = SavedSearchContentResponse;
+export type AddToFolderResult = AddToSavedSearchResponse;
+export type DocumentYear = DocumentYearsResponse[number];
 export type UploadResult = DocumentUploadResponse;
 export type UploadStatus = DocumentUploadStatus;
 export type MatchType = DocumentMatchType;

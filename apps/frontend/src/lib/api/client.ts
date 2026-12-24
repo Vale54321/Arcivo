@@ -8,6 +8,7 @@ import {
 } from '$lib/auth';
 import {
 	accessTokenResponseSchema,
+	addToSavedSearchResponseSchema,
 	apiErrorResponseSchema,
 	authorizationUrlResponseSchema,
 	documentFilterToParams,
@@ -15,10 +16,12 @@ import {
 	documentResponseSchema,
 	documentSearchResultsResponseSchema,
 	documentUploadResponseSchema,
+	documentYearsResponseSchema,
 	identitiesResponseSchema,
 	loginOptionsResponseSchema,
 	settingsResponseSchema,
 	testProviderResponseSchema,
+	savedSearchContentsResponseSchema,
 	savedSearchesResponseSchema,
 	savedSearchResponseSchema,
 	tagResponseSchema,
@@ -29,6 +32,7 @@ import {
 } from '@arcivo/api-contracts';
 import type {
 	AccessTokenResponse,
+	AddToFolderResult,
 	AuthorizationUrl,
 	CreateSavedSearchInput,
 	CreateTagInput,
@@ -37,6 +41,8 @@ import type {
 	DocumentFilter,
 	DocumentPage,
 	DocumentPageOptions,
+	DocumentYear,
+	FolderContent,
 	SavedSearch,
 	LinkedIdentity,
 	LoginOptions,
@@ -91,6 +97,11 @@ const API_PATHS = {
  * - `unavailable`: the server did not answer, so the session may still exist
  */
 export type SessionState = 'renewed' | 'switched' | 'ended' | 'unavailable';
+
+/** Decides when a day begins. Undefined if the browser does not know it. */
+function localTimeZone(): string | undefined {
+	return new Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+}
 
 export class ApiError extends Error {
 	readonly status: number;
@@ -251,11 +262,22 @@ export class ArcivoApi {
 		const params = documentFilterToParams(filter);
 		if (cursor) params.set('cursor', cursor);
 		if (limit) params.set('limit', String(limit));
-		const { timeZone } = new Intl.DateTimeFormat().resolvedOptions();
+		const timeZone = localTimeZone();
 		if (timeZone) params.set('timeZone', timeZone);
 		return this.request(
 			documentPageResponseSchema,
 			`${API_PATHS.documents}/filter?${params.toString()}`
+		);
+	}
+
+	/** The years of the documents that match the filter, newest first. */
+	getDocumentYears(filter: DocumentFilter): Promise<DocumentYear[]> {
+		const params = documentFilterToParams(filter);
+		const timeZone = localTimeZone();
+		if (timeZone) params.set('timeZone', timeZone);
+		return this.request(
+			documentYearsResponseSchema,
+			`${API_PATHS.documents}/filter/years?${params.toString()}`
 		);
 	}
 
@@ -338,6 +360,29 @@ export class ArcivoApi {
 		return this.requestNoContent(`${API_PATHS.savedSearches}/${encodeURIComponent(id)}`, {
 			method: 'DELETE'
 		});
+	}
+
+	/** What is in the folders. A folder is a saved search. */
+	getFolderContents(): Promise<FolderContent[]> {
+		const timeZone = localTimeZone();
+		const params = new URLSearchParams(timeZone ? { timeZone } : {});
+		return this.request(
+			savedSearchContentsResponseSchema,
+			`${API_PATHS.savedSearches}/contents?${params.toString()}`
+		);
+	}
+
+	/** Gives the document the tags of the folder. */
+	addToFolder(id: string, documentId: string): Promise<AddToFolderResult> {
+		return this.request(
+			addToSavedSearchResponseSchema,
+			`${API_PATHS.savedSearches}/${encodeURIComponent(id)}/documents`,
+			{
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ documentId, timeZone: localTimeZone() })
+			}
+		);
 	}
 
 	/** Moves the document to the trash. */
