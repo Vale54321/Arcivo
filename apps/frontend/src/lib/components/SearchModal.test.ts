@@ -5,11 +5,13 @@ import { get } from 'svelte/store';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { api, ApiError, type SearchResult } from '$lib/api';
-import { documentViewer, searchQuery } from '$lib/stores';
+import { documentViewer } from '$lib/stores';
+import { setUrl } from '$lib/testing/app-state.svelte';
 import { createDeferred, createDocument } from '$lib/testing/fixtures';
 import SearchModal from './SearchModal.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/state', () => import('$lib/testing/app-state.svelte'));
 
 const id = (digit: number) => `${digit}1111111-1111-4111-8111-111111111111`;
 const contentMatch: SearchResult = {
@@ -37,7 +39,7 @@ describe('SearchModal', () => {
 		searchDocuments.mockReset().mockResolvedValue([contentMatch, nameMatch]);
 		localStorage.clear();
 		documentViewer.set(null);
-		searchQuery.set('');
+		setUrl('/');
 		render(SearchModal);
 	});
 
@@ -124,6 +126,26 @@ describe('SearchModal', () => {
 		expect(get(documentViewer)).toEqual({ doc: nameMatch, searchQuery: undefined });
 	});
 
+	it('keeps the filter of the document list behind an opened document', async () => {
+		setUrl('/documents/?types=pdf');
+		await openAndType('miete');
+		await vi.waitFor(() => expect(names()).toHaveLength(2));
+
+		await userEvent.keyboard('{Enter}');
+
+		expect(goto).toHaveBeenCalledWith(`/documents/${nameMatch.id}/?types=pdf`);
+	});
+
+	it('shows all matches in the document list', async () => {
+		await openAndType('miete');
+		await vi.waitFor(() => expect(names()).toHaveLength(2));
+
+		await userEvent.click(screen.getByRole('button', { name: /^Alle Treffer/ }));
+
+		expect(goto).toHaveBeenCalledWith('/documents/?q=miete');
+		expect(screen.queryByRole('dialog')).toBeNull();
+	});
+
 	it('remembers the last five documents without duplicates', async () => {
 		const recent = [1, 2, 3, 4, 5].map((digit) => createDocument({ id: id(digit) }));
 		localStorage.setItem('arcivo:recent', JSON.stringify(recent));
@@ -157,7 +179,7 @@ describe('SearchModal', () => {
 		expect(await screen.findByText('Keine Ergebnisse für „xyz"')).toBeTruthy();
 		await userEvent.keyboard('{Enter}');
 
-		expect(get(searchQuery)).toBe('xyz');
+		expect(goto).toHaveBeenCalledWith('/documents/?q=xyz');
 		expect(screen.queryByRole('dialog')).toBeNull();
 	});
 

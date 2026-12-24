@@ -4,20 +4,45 @@ import { tick } from 'svelte';
 import { get } from 'svelte/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
-import { api, ApiError, type Document, type SearchResult, type UploadResult } from '$lib/api';
+import {
+	api,
+	ApiError,
+	type Document,
+	type DocumentDetails,
+	type DocumentPage,
+	type UploadResult
+} from '$lib/api';
 import { clearAccessToken, setAccessToken } from '$lib/auth';
 import { events, type AppEventName } from '$lib/events';
-import { documentViewer, searchQuery } from '$lib/stores';
+import { documentList } from '$lib/state/document-list.svelte';
+import { documentViewer } from '$lib/stores';
+import { setUrl } from '$lib/testing/app-state.svelte';
 import { createDeferred, createDocument } from '$lib/testing/fixtures';
 import DocumentsPage from './+page.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/state', () => import('$lib/testing/app-state.svelte'));
 
 const invoice = createDocument();
 const letter = createDocument({
 	id: '44444444-4444-4444-8444-444444444444',
 	name: 'Brief.docx',
 	mimeType: 'application/msword'
+});
+const letterDetails: DocumentDetails = {
+	...letter,
+	checksum: { type: 'Buffer', data: [1, 171] },
+	extension: '.docx',
+	ownerId: invoice.id,
+	textContent: 'Sehr geehrte Damen und Herren',
+	notes: null,
+	customFields: []
+};
+
+const pageOf = (documents: Document[]): DocumentPage => ({
+	items: documents.map((document) => ({ ...document, matchType: null })),
+	total: documents.length,
+	nextCursor: null
 });
 
 /** Stands in for the web worker, which jsdom does not have. */
@@ -30,8 +55,7 @@ class ChecksumWorker {
 }
 
 describe('documents page', () => {
-	const getDocuments = vi.spyOn(api, 'getDocuments');
-	const searchDocuments = vi.spyOn(api, 'searchDocuments');
+	const getDocumentPage = vi.spyOn(api, 'getDocumentPage');
 	const deleteDocument = vi.spyOn(api, 'deleteDocument');
 	const uploadDocument = vi.spyOn(api, 'uploadDocument');
 	const getThumbnail = vi.spyOn(api, 'getThumbnail');
@@ -50,7 +74,7 @@ describe('documents page', () => {
 		);
 
 	async function renderList(documents: Document[] = [invoice, letter]) {
-		getDocuments.mockResolvedValue(documents);
+		getDocumentPage.mockResolvedValue(pageOf(documents));
 		render(DocumentsPage);
 		await vi.waitFor(() => expect(names()).toEqual(documents.map(({ name }) => name)));
 	}
@@ -72,7 +96,9 @@ describe('documents page', () => {
 		getThumbnail.mockReturnValue(new Promise(() => {}));
 		localStorage.setItem('arcivo:viewMode', 'list');
 		setAccessToken('token');
-		searchQuery.set('');
+		vi.spyOn(api, 'getTags').mockResolvedValue([]);
+		setUrl('/');
+		documentList.reset();
 		documentViewer.set(null);
 	});
 
@@ -84,7 +110,7 @@ describe('documents page', () => {
 		render(DocumentsPage);
 
 		expect(goto).toHaveBeenCalledWith('/login', { replaceState: true });
-		expect(getDocuments).not.toHaveBeenCalled();
+		expect(getDocumentPage).not.toHaveBeenCalled();
 	});
 
 	it('opens a document with a click', async () => {
@@ -92,7 +118,7 @@ describe('documents page', () => {
 
 		await userEvent.click(row('Brief.docx'));
 
-		expect(get(documentViewer)).toEqual({ doc: letter });
+		expect(get(documentViewer)?.doc).toMatchObject(letter);
 		expect(goto).toHaveBeenCalledWith(`/documents/${letter.id}/`);
 	});
 
@@ -135,7 +161,7 @@ describe('documents page', () => {
 	});
 
 	it('does not claim that there are no documents when they cannot be loaded', async () => {
-		getDocuments.mockRejectedValueOnce(new ApiError(500, 'Kaputt'));
+		getDocumentPage.mockRejectedValueOnce(new ApiError(500, 'Kaputt'));
 		render(DocumentsPage);
 
 		expect((await screen.findByRole('alert')).textContent).toBe(
@@ -144,7 +170,7 @@ describe('documents page', () => {
 		expect(screen.queryByText('Noch keine Dokumente vorhanden.')).toBeNull();
 		expect(screen.queryByText('0 Dokumente gespeichert')).toBeNull();
 
-		getDocuments.mockResolvedValue([invoice]);
+		getDocumentPage.mockResolvedValue(pageOf([invoice]));
 		await userEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
 		await vi.waitFor(() => expect(names()).toEqual(['Rechnung.pdf']));
 		expect(screen.queryByRole('alert')).toBeNull();
@@ -160,15 +186,7 @@ describe('documents page', () => {
 	});
 
 	it('shows details from the context menu', async () => {
-		vi.spyOn(api, 'getDocument').mockResolvedValue({
-			...letter,
-			checksum: { type: 'Buffer', data: [1, 171] },
-			extension: '.docx',
-			ownerId: invoice.id,
-			textContent: 'Sehr geehrte Damen und Herren',
-			notes: null,
-			customFields: []
-		});
+		vi.spyOn(api, 'getDocument').mockResolvedValue(letterDetails);
 		await renderList();
 
 		await fireEvent.contextMenu(row('Brief.docx'));
@@ -184,49 +202,70 @@ describe('documents page', () => {
 	});
 
 	it('filters the documents and shows all of them again', async () => {
-		searchDocuments.mockResolvedValue([{ ...letter, matchType: 'content' }]);
 		await renderList();
 
-		searchQuery.set('miete');
+		getDocumentPage.mockResolvedValue(pageOf([letter]));
+		await userEvent.type(screen.getByRole('searchbox'), 'miete');
 		await vi.waitFor(() => expect(names()).toEqual(['Brief.docx']));
-		expect(searchDocuments).toHaveBeenCalledWith('miete');
+		expect(getDocumentPage.mock.lastCall![0]).toEqual({ q: 'miete' });
+		expect(goto).toHaveBeenLastCalledWith('/?q=miete', expect.anything());
+		expect(screen.getByText('1 Ergebnis')).toBeTruthy();
 
-		await userEvent.click(screen.getByRole('button', { name: 'Filter entfernen' }));
-		expect(names()).toEqual(['Rechnung.pdf', 'Brief.docx']);
+		getDocumentPage.mockResolvedValue(pageOf([invoice, letter]));
+		await userEvent.click(screen.getByRole('button', { name: 'Alles zurücksetzen' }));
+		await vi.waitFor(() => expect(names()).toEqual(['Rechnung.pdf', 'Brief.docx']));
+		expect(screen.getByText('2 Dokumente gespeichert')).toBeTruthy();
 	});
 
-	it('tells a failed search from one without results', async () => {
-		searchDocuments.mockRejectedValueOnce(new ApiError(500, 'Kaputt'));
+	it('takes the filter from the URL and says when nothing matches', async () => {
+		setUrl('/documents/?q=miete&types=pdf');
+		getDocumentPage.mockResolvedValue(pageOf([]));
+		render(DocumentsPage);
+
+		expect(await screen.findByText('Kein Dokument passt zu diesem Filter.')).toBeTruthy();
+		expect(getDocumentPage.mock.lastCall![0]).toEqual({ q: 'miete', types: ['pdf'] });
+		expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('miete');
+	});
+
+	it('keeps the old documents when a filter cannot be applied', async () => {
 		await renderList();
 
-		searchQuery.set('miete');
-		expect((await screen.findByRole('alert')).textContent).toBe(
-			'Die Suche ist derzeit nicht verfügbar.'
+		getDocumentPage.mockRejectedValueOnce(new ApiError(500, 'Kaputt'));
+		setUrl('/documents/?q=miete');
+		expect((await screen.findByRole('alert')).textContent).toContain(
+			'Die Dokumente konnten nicht aktualisiert werden.'
 		);
-		expect(screen.queryByText(/^Keine Ergebnisse/)).toBeNull();
+		expect(names()).toEqual(['Rechnung.pdf', 'Brief.docx']);
 
-		searchDocuments.mockRejectedValueOnce(new ApiError(404, 'No documents found'));
+		getDocumentPage.mockResolvedValue(pageOf([letter]));
 		await userEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
-		expect(await screen.findByText(/^Keine Ergebnisse/)).toBeTruthy();
+		await vi.waitFor(() => expect(names()).toEqual(['Brief.docx']));
 		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
-	it('ignores a slow answer to an older search', async () => {
-		const slow = createDeferred<SearchResult[]>();
-		searchDocuments
-			.mockReturnValueOnce(slow.promise)
-			.mockResolvedValueOnce([{ ...letter, matchType: 'content' }]);
+	it('ignores a slow answer to an older filter', async () => {
+		const slow = createDeferred<DocumentPage>();
 		await renderList();
 
-		searchQuery.set('rechnung');
-		await vi.waitFor(() => expect(searchDocuments).toHaveBeenCalledTimes(1));
-		searchQuery.set('miete');
+		getDocumentPage.mockReturnValueOnce(slow.promise).mockResolvedValueOnce(pageOf([letter]));
+		setUrl('/documents/?q=rechnung');
+		await vi.waitFor(() => expect(getDocumentPage).toHaveBeenCalledTimes(2));
+		setUrl('/documents/?q=miete');
 		await vi.waitFor(() => expect(names()).toEqual(['Brief.docx']));
-		slow.resolve([{ ...invoice, matchType: 'filename' }]);
+		slow.resolve(pageOf([invoice]));
 		await slow.promise;
 		await tick();
 
 		expect(names()).toEqual(['Brief.docx']);
+	});
+
+	it('does not load the documents again when the access token is renewed', async () => {
+		await renderList();
+
+		setAccessToken('renewed token');
+		await tick();
+
+		expect(getDocumentPage).toHaveBeenCalledTimes(1);
 	});
 
 	it('replaces the icon as soon as the thumbnail is ready', async () => {
@@ -253,7 +292,7 @@ describe('documents page', () => {
 			options.onProgress!(42);
 			expect(await screen.findByText('42%')).toBeTruthy();
 
-			getDocuments.mockResolvedValue([letter, invoice]);
+			getDocumentPage.mockResolvedValue(pageOf([letter, invoice]));
 			upload.resolve({ status: 'created', id: letter.id });
 			expect(await screen.findByText('"Brief.docx" erfolgreich hochgeladen!')).toBeTruthy();
 			await vi.waitFor(() => expect(names()).toEqual(['Brief.docx', 'Rechnung.pdf']));
@@ -269,6 +308,7 @@ describe('documents page', () => {
 			uploadDocument
 				.mockResolvedValueOnce({ status: 'duplicate', id: invoice.id })
 				.mockResolvedValueOnce({ status: 'restored', id: letter.id });
+			vi.spyOn(api, 'getDocument').mockResolvedValue(letterDetails);
 			await renderList();
 
 			await uploadFiles('Kopie.pdf', 'Neuer Name.docx');

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { StorageBucket } from 'storage/storage.interface';
 import { StorageService } from 'storage/storage.service';
 import { TagService } from 'tag/tag.service';
+import { DocumentFilterRepository } from '../document-filter.repository';
 import { DocumentRepository, type DocumentWithTags } from '../document.repository';
 import { DocumentService } from '../document.service';
 import { FileHashService } from '../services/file-hash.service';
@@ -29,7 +30,6 @@ describe(`${DocumentService.name} with files`, () => {
     findByChecksum: jest.fn(),
     findByIdForOwner: jest.fn(),
     findThumbnailStateForOwner: jest.fn(),
-    search: jest.fn(),
   };
   const addPdfConversionJob = jest.fn();
 
@@ -48,6 +48,7 @@ describe(`${DocumentService.name} with files`, () => {
     deletedAt: null,
     title: null,
     documentDate: null,
+    effectiveDate: '2026-08-01',
     notes: null,
     customFields: [],
     tags: [],
@@ -76,6 +77,7 @@ describe(`${DocumentService.name} with files`, () => {
       loggingService,
       new FileHashService(loggingService),
       {} as TagService,
+      {} as DocumentFilterRepository,
     );
   });
 
@@ -307,15 +309,5 @@ describe(`${DocumentService.name} with files`, () => {
     expect(summary).toMatchObject({ id, name: 'letter.docx', size: 7 });
     expect(summary).not.toHaveProperty('textContent');
     expect(summary).not.toHaveProperty('checksum');
-  });
-
-  describe('search', () => {
-    it('reports a search without results', async () => {
-      repository.search.mockResolvedValue([]);
-
-      await expect(service.searchDocuments(ownerId, 'rent')).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
-    });
   });
 });

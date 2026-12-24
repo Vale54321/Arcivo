@@ -423,10 +423,7 @@
 <div
 	class="flex min-h-0 flex-col transition-opacity delay-150 {viewMode === 'list'
 		? 'flex-1'
-		: ''} {documentList.loading && !showSkeleton ? 'opacity-50' : ''} {documentList.failed &&
-	documentList.docs.length === 0
-		? 'hidden'
-		: ''}"
+		: ''} {documentList.loading && !showSkeleton ? 'opacity-50' : ''}"
 	aria-busy={documentList.loading}
 >
 	<DragDropOverlay
@@ -435,7 +432,9 @@
 		onClose={() => (dragOver = false)}
 	/>
 
-	{#if viewMode === 'list'}
+	{#if documentList.failed && documentList.docs.length === 0}
+		<!-- The message above takes the place of the empty list. -->
+	{:else if viewMode === 'list'}
 		<DocumentsList
 			docs={documentList.docs}
 			loading={showSkeleton}

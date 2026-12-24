@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { 
+	import {
 		ArrowDown,
 		ArrowUp,
 		Archive,
@@ -7,7 +7,7 @@
 		EllipsisVertical,
 		Trash2,
 		File as FileIcon
-	 } from '@lucide/svelte';
+	} from '@lucide/svelte';
 	import type { Document, DocumentSort, DocumentTag } from '$lib/api';
 	import { rememberScroll } from '$lib/state/document-list.svelte';
 	import LoadMore from './LoadMore.svelte';
@@ -218,7 +218,9 @@
 								{mimeLabel(doc.mimeType)} · {formatSize(doc.size)} · {displayDate(doc)}
 							</p>
 							{#if doc.tags.length > 0}
-								<div class="mt-1"><DocumentTags tags={doc.tags} max={4} onSelect={onSelectTag} /></div>
+								<div class="mt-1">
+									<DocumentTags tags={doc.tags} max={4} onSelect={onSelectTag} />
+								</div>
 							{/if}
 						</td>
 						<td class="w-28 shrink-0 px-4 py-3 max-sm:hidden">
