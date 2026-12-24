@@ -76,6 +76,7 @@ test('creates an account and stays logged in until the logout', async () => {
   assert.equal(user.displayName, 'Grace Hopper');
   assert.equal(user.isAdmin, false);
   assert.equal(user.hasPassword, false);
+  assert.deepEqual(user.identityProviders, ['oidc']);
 
   // The same person gets the same account, even with a new email address.
   provider.person = { ...provider.person, email: `new-${provider.person.email}` };
@@ -134,10 +135,19 @@ test('linked accounts belong to one user and can be removed', async () => {
   assert.equal(identity.label, provider.person.email);
   assert.deepEqual(await identities(bob), []);
 
+  const users = await (await request(server, 'GET', '/v1/users', { token: admin.token })).json();
+  const logins = ({ id }) => {
+    const { hasPassword, identityProviders } = users.find((user) => user.id === id);
+    return { hasPassword, identityProviders };
+  };
+  assert.deepEqual(logins(ada), { hasPassword: true, identityProviders: ['oidc'] });
+  assert.deepEqual(logins(bob), { hasPassword: true, identityProviders: [] });
+
   const path = `/v1/auth/identities/${identity.id}`;
   assert.equal((await request(server, 'DELETE', path, { token: bob.token })).status, 404);
   assert.equal((await request(server, 'DELETE', path, { token: ada.token })).status, 204);
   assert.deepEqual(await identities(ada), []);
+  assert.deepEqual((await currentUser(ada.token)).identityProviders, []);
 });
 
 test('users without a password cannot remove their only login', async () => {

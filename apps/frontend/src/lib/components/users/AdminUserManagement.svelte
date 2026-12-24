@@ -2,9 +2,12 @@
 	import { onMount } from 'svelte';
 	import { Plus } from '@lucide/svelte';
 	import { ApiError, api, type User } from '$lib/api';
+	import { providerName, type RedirectProvider } from '$lib/auth/provider-name';
+	import TagChip from '$lib/components/tags/TagChip.svelte';
 	import { Button, Header, Input, Modal, Spinner } from '@arcivo/ui-components';
 
 	let users = $state<User[]>([]);
+	let providers = $state<RedirectProvider[]>([]);
 	let loading = $state(true);
 	let creating = $state(false);
 	let createDialogOpen = $state(false);
@@ -37,7 +40,13 @@
 		loading = true;
 		error = '';
 		try {
-			users = await api.getUsers();
+			const [options, loadedUsers] = await Promise.all([
+				// Only needed for the names of the providers.
+				api.getLoginOptions().catch(() => null),
+				api.getUsers()
+			]);
+			providers = options?.redirectProviders ?? [];
+			users = loadedUsers;
 		} catch (cause) {
 			error = message(cause, 'Benutzer konnten nicht geladen werden.');
 		} finally {
@@ -359,11 +368,18 @@
 								<p class="truncate text-sm text-neutral-500 dark:text-neutral-400">
 									{user.email}
 								</p>
-								{#if !user.hasPassword}
-									<p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-										Meldet sich ohne Passwort an
-									</p>
-								{/if}
+								<ul aria-label="Anmeldung" class="mt-2 flex flex-wrap gap-1.5">
+									{#if user.hasPassword}
+										<li class="flex max-w-full">
+											<TagChip tag={{ name: 'Lokal', color: 'gray' }} />
+										</li>
+									{/if}
+									{#each user.identityProviders as id (id)}
+										<li class="flex max-w-full">
+											<TagChip tag={{ name: providerName(providers, id), color: 'blue' }} />
+										</li>
+									{/each}
+								</ul>
 							</div>
 							<Button type="button" size="md" onclick={() => beginEdit(user)}>Bearbeiten</Button>
 						</div>

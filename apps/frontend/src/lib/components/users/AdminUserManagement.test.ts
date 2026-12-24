@@ -14,6 +14,7 @@ const grace = createUser({
 
 describe('AdminUserManagement', () => {
 	const getUsers = vi.spyOn(api, 'getUsers');
+	const getLoginOptions = vi.spyOn(api, 'getLoginOptions');
 	const createUserRequest = vi.spyOn(api, 'createUser');
 	const updateUser = vi.spyOn(api, 'updateUser');
 	const resetUserPassword = vi.spyOn(api, 'resetUserPassword');
@@ -36,6 +37,10 @@ describe('AdminUserManagement', () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
 		getUsers.mockResolvedValue([ada, grace]);
+		getLoginOptions.mockResolvedValue({
+			passwordLoginEnabled: true,
+			redirectProviders: [{ id: 'oidc', name: 'Pocket ID' }]
+		});
 	});
 
 	it('lists the users', async () => {
@@ -43,6 +48,34 @@ describe('AdminUserManagement', () => {
 
 		expect(await screen.findByText('ada@example.com')).toBeTruthy();
 		expect(screen.getByText('grace@example.com')).toBeTruthy();
+	});
+
+	describe('login tags', () => {
+		const tags = async () =>
+			within(await screen.findByRole('list', { name: 'Anmeldung' }))
+				.getAllByRole('listitem')
+				.map((item) => item.textContent?.trim());
+
+		it.each([
+			[true, [], ['Lokal']],
+			[false, ['oidc'], ['Pocket ID']],
+			[true, ['oidc'], ['Lokal', 'Pocket ID']]
+		])('password %s, providers %j', async (hasPassword, identityProviders, expected) => {
+			getUsers.mockResolvedValue([createUser({ hasPassword, identityProviders })]);
+
+			render(AdminUserManagement);
+
+			expect(await tags()).toEqual(expected);
+		});
+
+		it('still lists the users when the provider names cannot be loaded', async () => {
+			getLoginOptions.mockRejectedValue(new TypeError('network error'));
+			getUsers.mockResolvedValue([createUser({ identityProviders: ['oidc'] })]);
+
+			render(AdminUserManagement);
+
+			expect(await tags()).toEqual(['Lokal', 'OIDC']);
+		});
 	});
 
 	it.each([

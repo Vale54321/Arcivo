@@ -21,6 +21,11 @@ const userColumns = () =>
     'createdAt',
     'updatedAt',
     sql<boolean>`password_hash IS NOT NULL`.as('hasPassword'),
+    // Distinct, because after a change of the issuer a user can have several
+    // accounts of the same provider.
+    sql<string[]>`ARRAY(
+      SELECT DISTINCT provider FROM user_identities WHERE user_id = users.id ORDER BY provider
+    )`.as('identityProviders'),
   ] as const;
 
 const ADMIN_ROLE_LOCK_KEY = 'arcivo:users:admin-role';

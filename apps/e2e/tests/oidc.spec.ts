@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, logInAsNewUser, submitLogin } from './auth.js';
+import { ADMIN, createUser, logIn, logInAsNewUser, submitLogin } from './auth.js';
 import { expectPageFitsScreen, openSidebarOnSmallScreen } from './layout.js';
 import { allowAccess, createPocketIdUser, LOCALHOST_URL, logInToPocketId } from './pocket-id.js';
 import { takeScreenshot } from './screenshot.js';
@@ -84,6 +84,49 @@ test('links and unlinks Pocket ID on the account page', async ({ page }) => {
   await page.getByRole('button', { name: 'Verknüpfung mit Pocket ID entfernen' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Entfernen' }).click();
   await expect(page.getByRole('button', { name: 'Mit Pocket ID verknüpfen' })).toBeVisible();
+});
+
+test('administrators see how each user logs in', async ({ page, browser }) => {
+  const pocketIdUser = await createPocketIdUser(page.request, 'Nur Pocket-ID');
+  await logInToPocketId(page, pocketIdUser);
+  await page.goto('/login/');
+  await page.getByRole('button', LOGIN_BUTTON).click();
+  await allowAccess(page);
+  await expect(page.getByText('0 Dokumente gespeichert')).toBeVisible();
+
+  const linkedContext = await browser.newContext({ baseURL: LOCALHOST_URL });
+  const linkedPage = await linkedContext.newPage();
+  const linkedUser = await createUser(page.request, 'Beides Verknüpft');
+  await logIn(linkedPage, linkedUser.email, linkedUser.password);
+  await logInToPocketId(
+    linkedPage,
+    await createPocketIdUser(linkedPage.request, 'Beides Verknüpft'),
+  );
+  await linkedPage.goto('/account/');
+  await linkedPage.getByRole('button', { name: 'Mit Pocket ID verknüpfen' }).click();
+  await allowAccess(linkedPage);
+  await expect(linkedPage.getByText('Die Anmeldung wurde verknüpft.')).toBeVisible();
+  await linkedContext.close();
+
+  const localUser = await createUser(page.request, 'Nur Lokal');
+  await page.goto('/account/');
+  await page.getByRole('button', { name: 'Abmelden' }).click();
+  await expect(page).toHaveURL('/login/');
+  await submitLogin(page, ADMIN.email, ADMIN.password);
+  await expect(page).toHaveURL('/');
+  await page.goto('/account/');
+
+  for (const [email, tags] of [
+    [pocketIdUser.email, ['Pocket ID']],
+    [linkedUser.email, ['Lokal', 'Pocket ID']],
+    [localUser.email, ['Lokal']],
+  ] as const) {
+    const details = page.getByText(email, { exact: true }).locator('..');
+    await expect(details.getByRole('listitem')).toHaveText([...tags]);
+  }
+  await page.getByText(linkedUser.email, { exact: true }).scrollIntoViewIfNeeded();
+  await expectPageFitsScreen(page);
+  await takeScreenshot(page, 'user-login-tags');
 });
 
 test('shows the server settings to administrators only', async ({ page }) => {

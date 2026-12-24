@@ -17,6 +17,7 @@
 	let saving = $state(false);
 	let error = $state('');
 	let success = $state('');
+	let unlinkCount = $state(0);
 
 	onMount(() => {
 		void loadUser();
@@ -162,10 +163,13 @@
 			</form>
 		</Area>
 
-		<LinkedAccounts />
+		<LinkedAccounts onUnlinked={() => unlinkCount++} />
 
 		{#if user.isAdmin}
-			<AdminUserManagement />
+			<!-- The list also shows how the own account logs in. -->
+			{#key unlinkCount}
+				<AdminUserManagement />
+			{/key}
 		{/if}
 	{/if}
 </div>

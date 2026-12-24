@@ -42,6 +42,8 @@ export const userResponseSchema = z.object({
   isAdmin: z.boolean(),
   /** False for users who can only log in with an identity provider. */
   hasPassword: z.boolean(),
+  /** IDs of the identity providers with a linked account, such as `oidc`. */
+  identityProviders: z.array(z.string()),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,
 });

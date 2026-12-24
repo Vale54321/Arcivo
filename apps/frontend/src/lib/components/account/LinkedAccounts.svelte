@@ -1,14 +1,15 @@
 <script lang="ts">
 	import { Area, Button } from '@arcivo/ui-components';
 	import { onMount } from 'svelte';
-	import { ApiError, api, type LinkedIdentity, type LoginOptions } from '$lib/api';
+	import { ApiError, api, type LinkedIdentity } from '$lib/api';
+	import { providerName, type RedirectProvider } from '$lib/auth/provider-name';
 	import { takeRedirectResult } from '$lib/auth/redirect-errors';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import Notice from '$lib/components/Notice.svelte';
 
-	type Provider = LoginOptions['redirectProviders'][number];
+	let { onUnlinked }: { onUnlinked?: () => void } = $props();
 
-	let providers = $state<Provider[]>([]);
+	let providers = $state<RedirectProvider[]>([]);
 	let identities = $state<LinkedIdentity[]>([]);
 	let error = $state('');
 	let success = $state('');
@@ -34,16 +35,11 @@
 		}
 	});
 
-	/** A provider that was turned off can still have linked accounts. */
-	function providerName(id: string): string {
-		return providers.find((provider) => provider.id === id)?.name ?? id.toUpperCase();
-	}
-
 	function formatDate(value: string): string {
 		return new Date(value).toLocaleDateString('de-DE', { dateStyle: 'medium' });
 	}
 
-	async function link(provider: Provider) {
+	async function link(provider: RedirectProvider) {
 		error = '';
 		success = '';
 		linking = provider.id;
@@ -65,6 +61,7 @@
 			await api.deleteIdentity(id);
 			identities = identities.filter((identity) => identity.id !== id);
 			success = 'Die Verknüpfung wurde entfernt.';
+			onUnlinked?.();
 		} catch (cause) {
 			error =
 				cause instanceof ApiError && cause.status === 409
@@ -88,7 +85,7 @@
 					<div class="flex items-center justify-between gap-4">
 						<div class="min-w-0">
 							<p class="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
-								{providerName(identity.provider)}
+								{providerName(providers, identity.provider)}
 							</p>
 							<p class="truncate text-sm text-neutral-500 dark:text-neutral-400">
 								{identity.label ?? 'Verknüpft'} · {identity.lastLoginAt
@@ -99,7 +96,7 @@
 						<Button
 							variant="danger-hint"
 							onclick={() => (unlinking = identity)}
-							aria-label="Verknüpfung mit {providerName(identity.provider)} entfernen"
+							aria-label="Verknüpfung mit {providerName(providers, identity.provider)} entfernen"
 						>
 							Entfernen
 						</Button>
@@ -126,6 +123,7 @@
 	open={unlinking !== null}
 	title="Verknüpfung entfernen"
 	message="Du kannst dich danach nicht mehr über {providerName(
+		providers,
 		unlinking?.provider ?? ''
 	)} bei diesem Konto anmelden."
 	confirmLabel="Entfernen"

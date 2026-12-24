@@ -50,7 +50,10 @@ export interface UserTable {
   updatedAt: Generated<Date>;
 }
 
-export type UserEntity = Omit<Selectable<UserTable>, 'passwordHash'> & { hasPassword: boolean };
+export type UserEntity = Omit<Selectable<UserTable>, 'passwordHash'> & {
+  hasPassword: boolean;
+  identityProviders: string[];
+};
 export type UserCredentialsEntity = Pick<
   Selectable<UserTable>,
   'id' | 'email' | 'displayName' | 'isAdmin' | 'passwordHash'

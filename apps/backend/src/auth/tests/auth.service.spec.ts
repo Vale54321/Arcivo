@@ -21,6 +21,7 @@ describe(AuthService.name, () => {
     displayName: 'Admin',
     isAdmin: true,
     hasPassword: true,
+    identityProviders: [],
     createdAt: '2026-08-03T00:00:00.000Z',
     updatedAt: '2026-08-03T00:00:00.000Z',
   };

@@ -23,6 +23,7 @@ export function createUser(overrides: Partial<User> = {}): User {
 		displayName: 'Ada Lovelace',
 		isAdmin: false,
 		hasPassword: true,
+		identityProviders: [],
 		createdAt: '2026-08-01T12:00:00.000Z',
 		updatedAt: '2026-08-01T12:00:00.000Z',
 		...overrides
