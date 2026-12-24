@@ -20,6 +20,7 @@ export interface DocumentMetadataUpdate {
   documentDate?: string | null;
   notes?: string | null;
   customFields?: DocumentCustomField[];
+  folderId?: string | null;
   tagIds?: string[];
 }
 

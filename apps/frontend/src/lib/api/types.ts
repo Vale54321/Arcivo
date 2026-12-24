@@ -2,6 +2,7 @@ import type {
 	AccessTokenResponse,
 	AuthorizationUrlResponse,
 	CreateSavedSearchRequest,
+	CreateFolderRequest,
 	CreateTagRequest,
 	CreateUserRequest,
 	DocumentCustomField,
@@ -25,11 +26,13 @@ import type {
 	SettingChanges,
 	SettingsResponse,
 	TestProviderResponse,
+	FolderResponse,
 	TagColor,
 	TagResponse,
 	TrashedDocumentResponse,
 	UpdateDocumentRequest,
 	UpdateSavedSearchRequest,
+	UpdateFolderRequest,
 	UpdateTagRequest,
 	UpdateUserRequest,
 	UserResponse
@@ -52,6 +55,9 @@ export type Tag = TagResponse;
 export type DocumentTag = DocumentTagResponse;
 export type CreateTagInput = CreateTagRequest;
 export type UpdateTagInput = UpdateTagRequest;
+export type Folder = FolderResponse;
+export type CreateFolderInput = CreateFolderRequest;
+export type UpdateFolderInput = UpdateFolderRequest;
 export type UpdateDocumentInput = UpdateDocumentRequest;
 export type User = UserResponse;
 export type CreateUserInput = CreateUserRequest;
@@ -81,6 +87,8 @@ export interface DocumentPageOptions {
 
 /** Browser transport options; these are not serialized as an API JSON payload. */
 export interface UploadDocumentOptions {
+	/** Where a new document goes. */
+	folderId?: string;
 	checksum: string;
 	fileCreatedAt?: string;
 	onProgress?: (percent: number) => void;

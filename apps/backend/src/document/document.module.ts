@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from 'database/database.module';
 import { EventModule } from 'events/event.module';
+import { FolderModule } from 'folder/folder.module';
 import { JobModule } from 'jobs/job.module';
 import { GotenbergProcessor } from 'jobs/processors/gotenberg.processor';
 import { TextExtractionProcessor } from 'jobs/processors/text-extraction.processor';
@@ -18,7 +19,15 @@ import { FileHashService } from './services/file-hash.service';
 import { TrashService } from './trash.service';
 
 @Module({
-  imports: [DatabaseModule, StorageModule, EventModule, JobModule, LoggingModule, TagModule],
+  imports: [
+    DatabaseModule,
+    StorageModule,
+    EventModule,
+    FolderModule,
+    JobModule,
+    LoggingModule,
+    TagModule,
+  ],
   controllers: [DocumentController],
   providers: [
     DocumentService,

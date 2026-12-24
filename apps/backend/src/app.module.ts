@@ -4,6 +4,7 @@ import { ServeStaticModule } from '@nestjs/serve-static';
 import { AppConfigModule } from './config/config.module';
 import { DocumentModule } from './document/document.module';
 import { EventModule } from './events/event.module';
+import { FolderModule } from './folder/folder.module';
 import { SavedSearchModule } from './saved-search/saved-search.module';
 import { SettingsModule } from './settings/settings.module';
 import { TagModule } from './tag/tag.module';
@@ -21,6 +22,7 @@ import { AuthModule } from './auth/auth.module';
     EventModule,
     AuthModule,
     DocumentModule,
+    FolderModule,
     SavedSearchModule,
     TagModule,
     UserModule,

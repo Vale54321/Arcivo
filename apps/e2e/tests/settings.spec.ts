@@ -62,13 +62,13 @@ test('opens the documents in the chosen view', async ({ page }) => {
   await expect(page.getByLabel('Standardansicht')).toHaveText('Raster');
   await choose(page, 'Standardansicht', 'Liste');
   await expect(page.getByLabel('Standardansicht')).toHaveText('Liste');
-  await page.goto('/');
+  await page.goto('/documents/');
   await expect(table).toBeVisible();
 
   await openSettings(page);
   await expect(page.getByLabel('Standardansicht')).toHaveText('Liste');
   await choose(page, 'Standardansicht', 'Raster');
-  await page.goto('/');
+  await page.goto('/documents/');
   await expect(page.getByText('Noch keine Dokumente vorhanden.')).toBeVisible();
   await expect(table).toHaveCount(0);
 });

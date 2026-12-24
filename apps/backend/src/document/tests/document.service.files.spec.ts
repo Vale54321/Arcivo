@@ -1,6 +1,7 @@
-import { Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { DocumentTaskService } from 'jobs/document-task.service';
+import { FolderService } from 'folder/folder.service';
 import { JobService } from 'jobs/job.service';
 import { LoggingService } from 'logging/logging.service';
 import { existsSync } from 'node:fs';
@@ -19,6 +20,7 @@ jest.mock('kysely', () => ({ Kysely: class Kysely {} }));
 
 const ownerId = '22222222-2222-4222-8222-222222222222';
 const id = '11111111-1111-4111-8111-111111111111';
+const folderId = '33333333-3333-4333-8333-333333333333';
 // printf 'content' | sha1sum
 const contentSha1 = '040f06fd774092478d450774f5ba30c5da78acc8';
 
@@ -33,6 +35,7 @@ describe(`${DocumentService.name} with files`, () => {
     findThumbnailStateForOwner: jest.fn(),
   };
   const addPdfConversionJob = jest.fn();
+  const assertFolderOwned = jest.fn();
 
   const document: DocumentWithTags = {
     id,
@@ -54,6 +57,7 @@ describe(`${DocumentService.name} with files`, () => {
     effectiveDate: '2026-08-01',
     notes: null,
     customFields: [],
+    folderId: null,
     tags: [],
   };
 
@@ -82,6 +86,7 @@ describe(`${DocumentService.name} with files`, () => {
       {} as TagService,
       {} as DocumentFilterRepository,
       {} as DocumentTaskService,
+      { assertOwned: assertFolderOwned } as unknown as FolderService,
     );
   });
 
@@ -119,11 +124,30 @@ describe(`${DocumentService.name} with files`, () => {
         mimeType: document.mimeType,
         ownerId,
         fileCreatedAt: new Date('2026-08-01T00:00:00.000Z'),
+        folderId: null,
       });
       const stored = await storage.resolveFilePath(id, '.docx', StorageBucket.UPLOAD);
       await expect(readFile(stored, 'utf8')).resolves.toBe('content');
       expect(existsSync(upload.path)).toBe(false);
       expect(addPdfConversionJob).toHaveBeenCalledWith(id);
+    });
+
+    it('puts the document into the given folder', async () => {
+      await service.uploadDocument(ownerId, { folderId }, upload, 'letter.docx');
+
+      expect(assertFolderOwned).toHaveBeenCalledWith(ownerId, folderId);
+      expect(repository.create).toHaveBeenCalledWith(expect.objectContaining({ folderId }));
+    });
+
+    it('rejects an unknown folder and removes the temporary file', async () => {
+      assertFolderOwned.mockRejectedValue(new BadRequestException());
+
+      await expect(
+        service.uploadDocument(ownerId, { folderId }, upload, 'letter.docx'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(repository.create).not.toHaveBeenCalled();
+      expect(existsSync(upload.path)).toBe(false);
     });
 
     it('does not store known content again', async () => {
@@ -302,6 +326,7 @@ describe(`${DocumentService.name} with files`, () => {
       hasThumbnail: false,
       processingState: 'processing',
       failedSteps: [],
+      folderId: null,
       textContent: null,
     });
   });

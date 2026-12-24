@@ -6,6 +6,7 @@ import { StorageService } from 'storage/storage.service';
 import { DocumentFilterRepository } from '../document-filter.repository';
 import { DocumentRepository, type DocumentWithTags } from '../document.repository';
 import { DocumentService } from '../document.service';
+import { FolderService } from 'folder/folder.service';
 import { TagService } from 'tag/tag.service';
 import { FileHashService } from '../services/file-hash.service';
 
@@ -17,6 +18,7 @@ describe(DocumentService.name, () => {
   let updateMetadataForOwner: jest.MockedFunction<DocumentRepository['updateMetadataForOwner']>;
   let findByIdForOwner: jest.MockedFunction<DocumentRepository['findByIdForOwner']>;
   let assertOwned: jest.MockedFunction<TagService['assertOwned']>;
+  let assertFolderOwned: jest.MockedFunction<FolderService['assertOwned']>;
   let findByChecksum: jest.MockedFunction<DocumentRepository['findByChecksum']>;
   let restoreForOwner: jest.MockedFunction<DocumentRepository['restoreForOwner']>;
 
@@ -47,6 +49,7 @@ describe(DocumentService.name, () => {
     effectiveDate: '2026-08-01',
     notes: null,
     customFields: [],
+    folderId: null,
     tags: [],
   };
 
@@ -55,6 +58,7 @@ describe(DocumentService.name, () => {
     updateMetadataForOwner = jest.fn();
     findByIdForOwner = jest.fn();
     assertOwned = jest.fn();
+    assertFolderOwned = jest.fn();
     findByChecksum = jest.fn();
     restoreForOwner = jest.fn();
     const repository = {
@@ -81,6 +85,7 @@ describe(DocumentService.name, () => {
       { assertOwned } as unknown as TagService,
       filterRepository as unknown as DocumentFilterRepository,
       { retryFailed } as unknown as DocumentTaskService,
+      { assertOwned: assertFolderOwned } as unknown as FolderService,
     );
   });
 
@@ -112,6 +117,16 @@ describe(DocumentService.name, () => {
     await expect(
       service.updateDocument(document.ownerId, document.id, { title: 'A', tagIds: [document.id] }),
     ).rejects.toBeInstanceOf(BadRequestException);
+    expect(updateMetadataForOwner).not.toHaveBeenCalled();
+  });
+
+  it('does not file a document in an unknown folder', async () => {
+    assertFolderOwned.mockRejectedValue(new BadRequestException());
+
+    await expect(
+      service.updateDocument(document.ownerId, document.id, { folderId: document.id }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(assertFolderOwned).toHaveBeenCalledWith(document.ownerId, document.id);
     expect(updateMetadataForOwner).not.toHaveBeenCalled();
   });
 

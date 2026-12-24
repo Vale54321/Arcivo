@@ -4,6 +4,7 @@
 	import { Button, Input, Spinner } from '@arcivo/ui-components';
 	import type { DocumentCustomField, DocumentDetails, DocumentTag } from '$lib/api';
 	import TagPicker from '$lib/components/tags/TagPicker.svelte';
+	import { foldersState } from '$lib/state/folders.svelte';
 	import { MetadataAutosave } from './metadata-autosave.svelte';
 	import { suggestDates } from './metadata-suggestions';
 
@@ -16,8 +17,14 @@
 	// does not replace what was typed in the meantime.
 	// svelte-ignore state_referenced_locally
 	const initial = doc;
-	const autosave = new MetadataAutosave(initial.id, (saved) => onSaved(saved));
+	const autosave = new MetadataAutosave(initial.id, (saved) => {
+		if (saved.folderId !== savedFolderId) void foldersState.load();
+		savedFolderId = saved.folderId;
+		onSaved(saved);
+	});
 
+	let folderId = $state(initial.folderId);
+	let savedFolderId = initial.folderId;
 	let title = $state(initial.title ?? '');
 	let documentDate = $state(initial.documentDate ?? '');
 	let notes = $state(initial.notes ?? '');
@@ -41,6 +48,11 @@
 	function setDate(date: string) {
 		documentDate = date;
 		autosave.changeNow({ documentDate: date });
+	}
+
+	function setFolder(value: string) {
+		folderId = value || null;
+		autosave.changeNow({ folderId });
 	}
 
 	function setTags(next: DocumentTag[]) {
@@ -93,6 +105,24 @@
 		maxlength={255}
 		autocomplete="off"
 	/>
+
+	<div>
+		<label
+			for="{uid}-folder"
+			class="mb-1.5 block text-sm font-medium text-neutral-700 dark:text-neutral-300">Ordner</label
+		>
+		<select
+			id="{uid}-folder"
+			value={folderId ?? ''}
+			onchange={(event) => setFolder(event.currentTarget.value)}
+			class="h-10 w-full cursor-pointer truncate rounded-lg border border-neutral-300 bg-white px-3 text-sm text-neutral-900 outline-none focus-visible:border-red-500 focus-visible:ring-2 focus-visible:ring-red-500/20 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100"
+		>
+			<option value="">Nicht einsortiert</option>
+			{#each foldersState.tree as { folder } (folder.id)}
+				<option value={folder.id}>{foldersState.label(folder.id)}</option>
+			{/each}
+		</select>
+	</div>
 
 	<div>
 		<label

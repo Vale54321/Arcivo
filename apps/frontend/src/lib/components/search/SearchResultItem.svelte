@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Folder } from '@lucide/svelte';
 	import type { Document, MatchType } from '$lib/api';
 	import DocumentTags from '$lib/components/documents/DocumentTags.svelte';
 	import {
@@ -6,6 +7,7 @@
 		formatSize,
 		mimeIcon
 	} from '$lib/components/documents/document-formatters';
+	import { foldersState } from '$lib/state/folders.svelte';
 	import { ActionItem } from '@arcivo/ui-components';
 
 	interface Props {
@@ -64,6 +66,15 @@
 		{/each}
 		{#if doc.title}
 			<span class="block truncate text-xs text-neutral-500 dark:text-neutral-400">{doc.name}</span>
+		{/if}
+		{#if foldersState.find(doc.folderId)}
+			<span
+				class="flex items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400"
+				title="Ordner"
+			>
+				<Folder size={12} class="shrink-0" aria-hidden="true" />
+				<span class="truncate">{foldersState.label(doc.folderId)}</span>
+			</span>
 		{/if}
 		{#snippet trailing()}
 			{#if doc.tags.length > 0}

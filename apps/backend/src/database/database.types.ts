@@ -24,6 +24,9 @@ export interface DocumentTable {
 
   hasThumbnail: Generated<boolean>;
 
+  /** Null while the document is not filed. */
+  folderId: Generated<string | null>;
+
   textContent: string | null;
 
   /** Set while the document is in the trash. */
@@ -116,6 +119,22 @@ export type TagEntity = Selectable<TagTable>;
 export type NewTag = Insertable<TagTable>;
 export type TagUpdate = Updateable<TagTable>;
 
+export interface FolderTable {
+  id: Generated<string>;
+
+  ownerId: string;
+  /** Null for the folders on the shelf. */
+  parentId: string | null;
+  name: string;
+  color: TagColor;
+  pinned: Generated<boolean>;
+
+  createdAt: Generated<Date>;
+}
+
+export type NewFolder = Insertable<FolderTable>;
+export type FolderUpdate = Updateable<FolderTable>;
+
 export interface DocumentTagTable {
   documentId: string;
   tagId: string;
@@ -157,6 +176,7 @@ export interface Database {
   userIdentities: UserIdentityTable;
   documentTags: DocumentTagTable;
   documentTasks: DocumentTaskTable;
+  folders: FolderTable;
   savedSearches: SavedSearchTable;
   tags: TagTable;
   users: UserTable;

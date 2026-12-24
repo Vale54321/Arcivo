@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DocumentFilter, Tag } from '$lib/api';
+import { createFolder } from '$lib/testing/fixtures';
 import {
 	dateRangePresets,
 	describeFilter,
@@ -7,6 +8,7 @@ import {
 	fromMegabytes,
 	isSameFilter,
 	monthRange,
+	searchedInSubfolders,
 	toggled,
 	toMegabytes,
 	yearRange
@@ -64,6 +66,26 @@ describe('describeFilter', () => {
 		const filter: DocumentFilter = { q: 'Strom', tags: ['a', 'b'], sort: 'title-asc' };
 		const part = describeFilter(filter, tags).find(({ label }) => label === 'Rechnung');
 		expect(part?.without).toEqual({ q: 'Strom', tags: ['b'], sort: 'title-asc' });
+	});
+});
+
+describe('folders in a filter', () => {
+	const house = createFolder({ id: 'house', name: 'Haus' });
+	const energy = createFolder({ id: 'energy', name: 'Strom', parentId: 'house' });
+
+	it('names the folder with the folders around it', () => {
+		const describeFolder = (folder: string) =>
+			describeFilter({ folder }, [], [energy, house]).map(({ label }) => label);
+		expect(describeFolder('energy')).toEqual(['Ordner: Haus › Strom']);
+		expect(describeFolder('gone')).toEqual(['Ordner: Unbekannter Ordner']);
+	});
+
+	it('looks into the folders below only while something is searched', () => {
+		expect(searchedInSubfolders({ folder: 'house', q: 'Strom' }).subfolders).toBe(true);
+		expect(
+			searchedInSubfolders({ folder: 'house', sort: 'title-asc', subfolders: true }).subfolders
+		).toBeUndefined();
+		expect(searchedInSubfolders({ q: 'Strom' }).subfolders).toBeUndefined();
 	});
 });
 

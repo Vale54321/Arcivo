@@ -76,6 +76,12 @@ export const documentFilterSchema = z
     /** Whether a document needs all of the tags (default) or only one of them. */
     tagMode: z.enum(['all', 'any']).optional(),
     untagged: z.literal(true).optional(),
+    /** Documents directly in this folder. */
+    folder: uuidSchema.optional(),
+    /** Also finds documents in the folders below `folder`. */
+    subfolders: z.literal(true).optional(),
+    /** Documents without a folder. */
+    unfiled: z.literal(true).optional(),
     /** The document date, or the date of the file if there is none. */
     dateFrom: isoDateSchema.optional(),
     dateTo: isoDateSchema.optional(),
@@ -92,6 +98,7 @@ export type DocumentFilterKey = keyof DocumentFilter;
 
 const LIST_KEYS = ['types', 'extensions', 'tags'] as const satisfies DocumentFilterKey[];
 const NUMBER_KEYS = ['minSize', 'maxSize'] as const satisfies DocumentFilterKey[];
+const FLAG_KEYS = ['untagged', 'subfolders', 'unfiled'] as const satisfies DocumentFilterKey[];
 const FILTER_KEYS = Object.keys(documentFilterSchema.shape) as DocumentFilterKey[];
 
 /** Turns the text of a URL parameter into the value of the filter. */
@@ -100,7 +107,7 @@ function decode(key: DocumentFilterKey, value: string): unknown {
   if ((NUMBER_KEYS as readonly string[]).includes(key)) {
     return /^\d+$/.test(value) ? Number(value) : value;
   }
-  if (key === 'untagged') return value === 'true' ? true : value;
+  if ((FLAG_KEYS as readonly string[]).includes(key)) return value === 'true' ? true : value;
   return value;
 }
 

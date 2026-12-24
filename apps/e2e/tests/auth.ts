@@ -43,10 +43,12 @@ export async function createUser(
   return user;
 }
 
-/** Logs in through the login page and waits for the empty library. */
+/** Logs in through the login page and opens the empty list of documents. */
 export async function logIn(page: Page, email: string, password: string): Promise<void> {
   await page.goto('/login/');
   await submitLogin(page, email, password);
+  await expect(page.getByRole('heading', { name: 'Ordner', level: 1 })).toBeVisible();
+  await page.goto('/documents/');
   await expect(page.getByText('0 Dokumente gespeichert')).toBeVisible();
 }
 

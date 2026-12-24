@@ -9,6 +9,7 @@ describe('DocumentContextMenu', () => {
 	const actions = {
 		onClose: vi.fn(),
 		onOpenArchive: vi.fn(),
+		onMove: vi.fn(),
 		onDownloadArchive: vi.fn(),
 		onDownloadOriginal: vi.fn(),
 		onOpenInfo: vi.fn(),
@@ -26,6 +27,7 @@ describe('DocumentContextMenu', () => {
 
 	it.each([
 		['Archiv öffnen', 'onOpenArchive'],
+		['In Ordner legen', 'onMove'],
 		['Original herunterladen', 'onDownloadOriginal'],
 		['Archivversion herunterladen', 'onDownloadArchive'],
 		['Information', 'onOpenInfo'],

@@ -45,17 +45,15 @@ export function documentCard(page: Page, name: string): Locator {
   return page.getByRole('listitem').filter({ has: page.getByTitle(name, { exact: true }) });
 }
 
-/** Opens the menu of a card or row: with its button on phones, else with a right click. */
+/** Opens the menu of a card or row: with its button on phones, with a right click on computers. */
 export async function openDocumentMenu(
   document: Locator,
   name: string,
   isMobile: boolean,
 ): Promise<Locator> {
-  const button = document.getByRole('button', { name: `Aktionen für ${name}` });
   if (isMobile) {
-    await button.click();
+    await document.getByRole('button', { name: `Aktionen für ${name}` }).click();
   } else {
-    await expect(button).toBeHidden();
     await document.click({ button: 'right' });
   }
   const menu = document.page().getByRole('menu', { name: `Aktionen für ${name}` });

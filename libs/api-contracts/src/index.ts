@@ -4,6 +4,7 @@ export * from './document-filters';
 export * from './document-tasks';
 export * from './documents';
 export * from './events';
+export * from './folders';
 export * from './saved-searches';
 export * from './settings';
 export * from './tags';

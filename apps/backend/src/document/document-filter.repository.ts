@@ -163,6 +163,21 @@ export class DocumentFilterRepository {
           ),
         ),
       )
+      .$if(filter.folder !== undefined, (query) =>
+        query.where(
+          filter.subfolders
+            ? sql<boolean>`documents.folder_id IN (
+                WITH RECURSIVE branch AS (
+                  SELECT id FROM folders WHERE id = ${filter.folder} AND owner_id = ${ownerId}
+                  UNION
+                  SELECT folders.id FROM folders JOIN branch ON folders.parent_id = branch.id
+                )
+                SELECT id FROM branch
+              )`
+            : sql<boolean>`documents.folder_id = ${filter.folder}`,
+        ),
+      )
+      .$if(filter.unfiled !== undefined, (query) => query.where('documents.folderId', 'is', null))
       .$if(filter.dateFrom !== undefined, (query) =>
         query.where(
           sql<boolean>`(documents.document_date >= ${filter.dateFrom}::date OR (

@@ -21,6 +21,8 @@ import {
 	testProviderResponseSchema,
 	savedSearchesResponseSchema,
 	savedSearchResponseSchema,
+	folderResponseSchema,
+	foldersResponseSchema,
 	tagResponseSchema,
 	tagsResponseSchema,
 	trashedDocumentsResponseSchema,
@@ -31,6 +33,7 @@ import type {
 	AccessTokenResponse,
 	AuthorizationUrl,
 	CreateSavedSearchInput,
+	CreateFolderInput,
 	CreateTagInput,
 	CreateUserInput,
 	DocumentDetails,
@@ -49,6 +52,8 @@ import type {
 	TrashedDocument,
 	UpdateDocumentInput,
 	UpdateSavedSearchInput,
+	Folder,
+	UpdateFolderInput,
 	UpdateTagInput,
 	UpdateUserInput,
 	UploadDocumentOptions,
@@ -74,6 +79,7 @@ const API_PATHS = {
 	documents: '/v1/document',
 	trash: '/v1/document/trash',
 	tags: '/v1/tags',
+	folders: '/v1/folders',
 	savedSearches: '/v1/saved-searches',
 	login: '/v1/auth/login',
 	developmentLogin: '/v1/auth/development-login',
@@ -303,6 +309,33 @@ export class ArcivoApi {
 		});
 	}
 
+	getFolders(): Promise<Folder[]> {
+		return this.request(foldersResponseSchema, API_PATHS.folders);
+	}
+
+	createFolder(input: CreateFolderInput): Promise<Folder> {
+		return this.request(folderResponseSchema, API_PATHS.folders, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(input)
+		});
+	}
+
+	updateFolder(id: string, input: UpdateFolderInput): Promise<Folder> {
+		return this.request(folderResponseSchema, `${API_PATHS.folders}/${encodeURIComponent(id)}`, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(input)
+		});
+	}
+
+	/** Also deletes the folders in it. All their documents stay, without a folder. */
+	deleteFolder(id: string): Promise<void> {
+		return this.requestNoContent(`${API_PATHS.folders}/${encodeURIComponent(id)}`, {
+			method: 'DELETE'
+		});
+	}
+
 	/** Also removes the tag from all documents. */
 	deleteTag(id: string): Promise<void> {
 		return this.requestNoContent(`${API_PATHS.tags}/${encodeURIComponent(id)}`, {
@@ -396,6 +429,8 @@ export class ArcivoApi {
 			'fileCreatedAt',
 			options.fileCreatedAt ?? new Date(file.lastModified).toISOString()
 		);
+
+		if (options.folderId) formData.append('folderId', options.folderId);
 
 		if (options.onProgress) {
 			return this.uploadWithProgress(file, formData, options);

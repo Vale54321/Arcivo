@@ -14,6 +14,7 @@ export function loadRecentDocuments(): Document[] {
 				title: null,
 				documentDate: null,
 				tags: [],
+				folderId: null,
 				...entry
 			});
 			return parsed.success ? [parsed.data] : [];

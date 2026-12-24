@@ -1,7 +1,8 @@
 import { browser } from '$app/environment';
 import { resolve } from '$app/paths';
 import { documentFilterFromParams, documentFilterToParams } from '@arcivo/api-contracts';
-import type { DocumentFilter, DocumentSort, DocumentType, Tag, TagColor } from '$lib/api';
+import type { DocumentFilter, DocumentSort, DocumentType, Folder, Tag, TagColor } from '$lib/api';
+import { folderLabel } from '$lib/components/folders/folder-tree';
 
 export const TYPE_LABELS: Record<DocumentType, string> = {
 	pdf: 'PDF',
@@ -42,6 +43,22 @@ export function documentsHref(filter: DocumentFilter): string {
 
 export function isSameFilter(left: DocumentFilter, right: DocumentFilter): boolean {
 	return documentFilterToParams(left).toString() === documentFilterToParams(right).toString();
+}
+
+/** The folder or the pile that a filter looks into. It is the page around the filter. */
+export function placeOf({ folder, unfiled }: DocumentFilter): DocumentFilter {
+	return { folder, unfiled };
+}
+
+/** The conditions that apply within the place. */
+export function withoutPlace(filter: DocumentFilter): DocumentFilter {
+	return { ...filter, folder: undefined, subfolders: undefined, unfiled: undefined };
+}
+
+/** Who looks for something in a folder also wants to find it in the folders below. */
+export function searchedInSubfolders(filter: DocumentFilter): DocumentFilter {
+	const searching = describeFilter(withoutPlace(filter), []).length > 0;
+	return { ...filter, subfolders: filter.folder && searching ? true : undefined };
 }
 
 /** Adds the value to a list of the filter or takes it out. Empty lists are removed. */
@@ -132,7 +149,11 @@ export interface FilterPart {
 }
 
 /** The conditions of a filter in words. The order of the documents is not one of them. */
-export function describeFilter(filter: DocumentFilter, tags: Tag[]): FilterPart[] {
+export function describeFilter(
+	filter: DocumentFilter,
+	tags: Tag[],
+	folders: Folder[] = []
+): FilterPart[] {
 	const parts: FilterPart[] = [];
 	const add = (
 		id: string,
@@ -142,6 +163,13 @@ export function describeFilter(filter: DocumentFilter, tags: Tag[]): FilterPart[
 	) => parts.push({ id, label, color, without: { ...filter, ...changes } as DocumentFilter });
 	const tagName = (id: string) => tags.find((tag) => tag.id === id)?.name ?? 'Unbekannter Tag';
 
+	if (filter.folder) {
+		add('folder', `Ordner: ${folderLabel(folders, filter.folder)}`, {
+			folder: undefined,
+			subfolders: undefined
+		});
+	}
+	if (filter.unfiled) add('unfiled', 'Nicht einsortiert', { unfiled: undefined });
 	if (filter.q) add('q', `„${filter.q}“`, { q: undefined });
 	if (filter.tags && filter.tags.length > 1 && filter.tagMode === 'any') {
 		add('tags', filter.tags.map(tagName).join(' oder '), { tags: undefined, tagMode: undefined });

@@ -7,7 +7,13 @@
 	import { TAG_COLOR_STYLES } from '$lib/components/tags/tag-colors';
 	import { savedSearches } from '$lib/state/saved-searches.svelte';
 	import { tagsState } from '$lib/state/tags.svelte';
-	import { describeFilter, isSameFilter, SORT_LABELS } from './document-filter';
+	import {
+		describeFilter,
+		isSameFilter,
+		placeOf,
+		SORT_LABELS,
+		withoutPlace
+	} from './document-filter';
 	import FilterPanel from './FilterPanel.svelte';
 	import SavedSearchesModal from './SavedSearchesModal.svelte';
 
@@ -32,7 +38,7 @@
 	let savedOpen = $state(false);
 
 	// The text has its own field, so it needs no chip.
-	let parts = $derived(describeFilter({ ...filter, q: undefined }, tagsState.all));
+	let parts = $derived(describeFilter({ ...withoutPlace(filter), q: undefined }, tagsState.all));
 	let savedSearch = $derived(
 		savedSearches.all.find((search) => isSameFilter(search.filter, filter))
 	);
@@ -68,7 +74,7 @@
 
 	function clearAll() {
 		text = '';
-		change({ sort: filter.sort });
+		change({ ...placeOf(filter), sort: filter.sort });
 	}
 </script>
 

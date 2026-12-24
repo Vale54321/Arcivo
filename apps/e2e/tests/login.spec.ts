@@ -16,18 +16,18 @@ test('logs in, stays logged in after a reload and logs out', async ({ page }) =>
 
   await submitLogin(page, ADMIN.email, ADMIN.password);
 
-  const documentsHeading = page.getByRole('heading', { name: 'Dokumente', level: 1 });
+  const startHeading = page.getByRole('heading', { name: 'Ordner', level: 1 });
   // The name comes from the API, so it proves that the token is accepted.
   const accountLink = page.getByRole('link', { name: ADMIN.displayName, exact: true });
   await expect(page).toHaveURL('/');
-  await expect(documentsHeading).toBeVisible();
+  await expect(startHeading).toBeVisible();
   await expectPageFitsScreen(page);
-  await takeScreenshot(page, 'documents');
+  await takeScreenshot(page, 'start');
   if (await openSidebarOnSmallScreen(page)) await takeScreenshot(page, 'sidebar');
   await expect(accountLink).toBeInViewport({ ratio: 1 });
 
   await page.reload();
-  await expect(documentsHeading).toBeVisible();
+  await expect(startHeading).toBeVisible();
   await openSidebarOnSmallScreen(page);
   await expect(accountLink).toBeInViewport({ ratio: 1 });
 

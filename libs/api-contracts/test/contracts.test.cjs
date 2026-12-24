@@ -41,6 +41,7 @@ test('response contracts distinguish nullable and optional fields', () => {
     hasThumbnail: false,
     processingState: 'processing',
     failedSteps: [],
+    folderId: null,
     checksum: { type: 'Buffer', data: [0, 255] },
     extension: '.pdf',
     ownerId: id,
@@ -107,6 +108,11 @@ test('document filters survive the way through a URL', () => {
     contracts.documentFilterFromParams(new URLSearchParams('untagged=true&foo=bar')),
     { untagged: true },
   );
+  const folder = { folder: id, subfolders: true };
+  assert.deepEqual(
+    contracts.documentFilterFromParams(contracts.documentFilterToParams(folder)),
+    folder,
+  );
 });
 
 test('invalid filters are ignored in links but rejected by the API', () => {
@@ -116,6 +122,8 @@ test('invalid filters are ignored in links but rejected by the API', () => {
     extensions: 'pdf',
     tags: 'steuer',
     untagged: 'no',
+    folder: 'steuer',
+    unfiled: 'false',
     dateTo: '2026-02-30',
     minSize: '-1',
     maxSize: '1e3',
@@ -154,6 +162,18 @@ test('saved searches need a name and a filter', () => {
   assert.equal(schema.safeParse({ name: ' ', filter: { q: 'Beleg' } }).success, false);
 });
 
+test('folders need a name and a known color', () => {
+  const create = contracts.createFolderRequestSchema;
+  assert.deepEqual(create.parse({ name: ' Haus ', color: 'blue' }), {
+    name: 'Haus',
+    color: 'blue',
+  });
+  assert.equal(create.safeParse({ name: ' ', color: 'blue' }).success, false);
+  assert.equal(create.safeParse({ name: 'Haus', color: 'black' }).success, false);
+  assert.equal(create.safeParse({ name: 'Haus', color: 'blue', parentId: 'x' }).success, false);
+  assert.equal(contracts.updateFolderRequestSchema.safeParse({}).success, false);
+});
+
 test('trashed documents may have no purge date', () => {
   const trashed = {
     id,
@@ -168,6 +188,7 @@ test('trashed documents may have no purge date', () => {
     hasThumbnail: false,
     processingState: 'processing',
     failedSteps: [],
+    folderId: null,
     deletedAt: '2026-12-01T00:00:00.000Z',
     purgeAt: null,
   };

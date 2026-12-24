@@ -1,509 +1,191 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { onMount, untrack } from 'svelte';
-	import { page } from '$app/state';
-	import { DEFAULT_DOCUMENT_SORT, documentFilterToParams } from '@arcivo/api-contracts';
-	import {
-		api,
-		ApiError,
-		type Document,
-		type DocumentDetails,
-		type DocumentFilter,
-		type DocumentTag
-	} from '$lib/api';
-	import { documentViewer, uploadOpen } from '$lib/stores';
-	import { events } from '$lib/events';
-	import { accessToken, getAccessToken } from '$lib/auth';
-	import { Button } from '@arcivo/ui-components';
-	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
-	import DocumentContextMenu from '$lib/components/documents/DocumentContextMenu.svelte';
-	import DocumentInfoModal from '$lib/components/documents/DocumentInfoModal.svelte';
-	import DocumentsGrid from '$lib/components/documents/DocumentsGrid.svelte';
-	import DocumentsList from '$lib/components/documents/DocumentsList.svelte';
-	import DocumentsPageHeader from '$lib/components/documents/DocumentsPageHeader.svelte';
-	import DragDropOverlay from '$lib/components/documents/DragDropOverlay.svelte';
-	import UploadToastPanel from '$lib/components/documents/UploadToastPanel.svelte';
-	import { loadSavedDocument } from '$lib/components/documents/metadata-autosave.svelte';
-	import FilterBar from '$lib/components/filters/FilterBar.svelte';
-	import {
-		describeFilter,
-		filterFromUrl,
-		isSameFilter
-	} from '$lib/components/filters/document-filter';
-	import { documentList } from '$lib/state/document-list.svelte';
-	import { tagsState } from '$lib/state/tags.svelte';
-	import { updateRecentDocument } from '$lib/state/recent-documents';
-	import {
-		archiveFilename,
-		displayTitle,
-		formatSize,
-		mimeIcon,
-		mimeLabel,
-		truncateFilename
-	} from '$lib/components/documents/document-formatters';
+	import { Files, FolderPlus, Inbox, Plus } from '@lucide/svelte';
+	import { Button, Header, Spinner } from '@arcivo/ui-components';
+	import { ApiError, type TagColor } from '$lib/api';
+	import DocumentUploader from '$lib/components/documents/DocumentUploader.svelte';
+	import { documentsHref } from '$lib/components/filters/document-filter';
+	import FolderEditorModal from '$lib/components/folders/FolderEditorModal.svelte';
+	import FolderTile from '$lib/components/folders/FolderTile.svelte';
+	import { FOLDER_COLOR_STYLES } from '$lib/components/folders/folder-colors';
+	import Notice from '$lib/components/Notice.svelte';
+	import { foldersState } from '$lib/state/folders.svelte';
 
-	const UPLOAD_MESSAGE_MS = 6000;
+	const SUGGESTIONS: { name: string; color: TagColor }[] = [
+		{ name: 'Wichtig', color: 'red' },
+		{ name: 'Wohnung', color: 'blue' },
+		{ name: 'Gesundheit', color: 'green' },
+		{ name: 'Versicherungen', color: 'violet' },
+		{ name: 'Bank', color: 'amber' },
+		{ name: 'Steuer', color: 'teal' },
+		{ name: 'Auto', color: 'orange' }
+	];
+	/** Who has more folders than this knows how it works. */
+	const FEW_FOLDERS = 4;
 
-	type UploadMessage = { id: number; msg: string; type: 'success' | 'error' | 'info' };
+	let editorOpen = $state(false);
+	let creating = $state<string | null>(null);
+	let error = $state('');
 
-	let fileInput = $state<HTMLInputElement | null>(null);
-	let pendingFile = $state<string | null>(null);
-	let checksumming = $state(false);
-	let uploadProgress = $state(0);
-	let uploadResults = $state<UploadMessage[]>([]);
-	let lastUploadMessageId = 0;
-	let actionError = $state('');
-	let dragOver = $state(false);
-	let viewMode = $state<'list' | 'grid'>(
-		(typeof localStorage !== 'undefined'
-			? (localStorage.getItem('arcivo:viewMode') as 'list' | 'grid')
-			: null) ?? 'grid'
+	let shelf = $derived(foldersState.children(null));
+	let suggestions = $derived(
+		shelf.length > FEW_FOLDERS
+			? []
+			: SUGGESTIONS.filter(({ name }) => !shelf.some((folder) => folder.name === name))
 	);
-	let confirmOpen = $state(false);
-	let confirmDoc = $state<Document | null>(null);
-	let deleteLoading = $state(false);
-	let ctxMenu = $state<{ x: number; y: number; doc: Document } | null>(null);
-	let infoDoc = $state<Document | DocumentDetails | null>(null);
-	let infoLoading = $state(false);
-
-	// The URL holds the filter, so that reloading, going back and sharing a link work.
-	// A new filter is assigned at once, because the URL follows a moment later.
-	let filter = $derived(filterFromUrl(page.url));
-	let filterKey = $derived(documentFilterToParams(filter).toString());
-	let filtered = $derived(describeFilter(filter, []).length > 0);
-	let resultLabel = $derived(
-		filtered
-			? `${documentList.total} Ergebnis${documentList.total === 1 ? '' : 'se'}`
-			: `${documentList.total} Dokument${documentList.total === 1 ? '' : 'e'}`
-	);
-	let showSkeleton = $derived(documentList.loading && documentList.docs.length === 0);
-
-	// Stays the same when the access token is renewed.
-	let isLoggedIn = $derived(Boolean($accessToken));
-
-	$effect(() => {
-		void filterKey;
-		// A document that opens keeps the filter in its URL, but the list goes away.
-		if (isLoggedIn && isListRoute()) untrack(() => void documentList.show(filter));
-	});
-
-	$effect(() => {
-		if ($uploadOpen) {
-			fileInput?.click();
-			uploadOpen.set(false);
-		}
-	});
 
 	onMount(() => {
-		if (!getAccessToken()) {
-			void goto(resolve('/login'), { replaceState: true });
-			return;
-		}
-		// The filter shows the names of the tags.
-		void tagsState.load().catch((error) => console.error('Tags nicht geladen:', error));
-
-		const unsubscribeGenerated = events.on('document.thumbnail.generated', ({ documentId }) => {
-			documentList.markThumbnailReady(documentId);
-			if (infoDoc?.id === documentId) {
-				infoDoc = { ...infoDoc, hasThumbnail: true };
-			}
-		});
-		const unsubscribeFinished = events.on(
-			'document.processing.finished',
-			({ documentId, ...result }) => documentList.markProcessed(documentId, result)
-		);
-
-		return () => {
-			unsubscribeGenerated();
-			unsubscribeFinished();
-		};
+		// The layout loads them the first time. The counts may have changed since then.
+		if (foldersState.loaded) void foldersState.load();
 	});
 
-	function isListRoute(): boolean {
-		return ['/', '/documents/'].includes(page.url.pathname);
-	}
-
-	function setFilter(next: DocumentFilter, { replace = false } = {}) {
-		// With a single tag there is nothing to choose between.
-		if (!next.tags || next.tags.length < 2) next = { ...next, tagMode: undefined };
-		if (isSameFilter(next, filter)) return;
-		filter = next;
-		const params = documentFilterToParams(next).toString();
-		void goto(resolve(page.url.pathname as '/') + (params ? `?${params}` : ''), {
-			replaceState: replace,
-			keepFocus: true,
-			noScroll: true
-		});
-	}
-
-	function addTag({ id }: DocumentTag) {
-		if (filter.tags?.includes(id)) return;
-		setFilter({ ...filter, tags: [...(filter.tags ?? []), id], untagged: undefined });
-	}
-
-	function setViewMode(mode: 'list' | 'grid') {
-		viewMode = mode;
-		localStorage.setItem('arcivo:viewMode', mode);
-	}
-
-	function onPageDragEnter(e: DragEvent) {
-		if (e.dataTransfer?.types.includes('Files')) dragOver = true;
-	}
-
-	function onPageDragLeave(e: DragEvent) {
-		if ((e.target as HTMLElement)?.nodeName === 'HTML' || (e.clientX === 0 && e.clientY === 0)) {
-			dragOver = false;
-		}
-	}
-
-	function onPageDragOver(e: DragEvent) {
-		e.preventDefault();
-	}
-
-	function onPageDrop(e: DragEvent) {
-		e.preventDefault();
-		dragOver = false;
-		const files = e.dataTransfer?.files;
-		if (files?.length) uploadFiles(files);
-	}
-
-	function saveBlob(blob: Blob, filename: string) {
-		const anchor = document.createElement('a');
-		anchor.href = URL.createObjectURL(blob);
-		anchor.download = filename;
-		anchor.click();
-		URL.revokeObjectURL(anchor.href);
-	}
-
-	function openArchive(doc: Document) {
-		const match = documentList.docs.find(({ id }) => id === doc.id)?.matchType;
-		// Shows where the text is in the document.
-		const inContent = match === 'content' || match === 'both';
-		documentViewer.set({ doc, searchQuery: inContent ? filter.q : undefined });
-		if (window.location.pathname !== `/documents/${encodeURIComponent(doc.id)}/`) {
-			void goto(resolve(`/documents/${encodeURIComponent(doc.id)}/`) + page.url.search);
-		}
-	}
-
-	async function downloadArchive(doc: Document) {
-		actionError = '';
+	async function createSuggested(suggestion: { name: string; color: TagColor }) {
+		if (creating) return;
+		creating = suggestion.name;
+		error = '';
 		try {
-			saveBlob(await api.downloadArchive(doc.id), archiveFilename(doc.name));
-		} catch (error) {
-			actionError = `Die Archivversion von „${displayTitle(doc)}“ konnte nicht heruntergeladen werden.`;
-			console.error('Archiv konnte nicht heruntergeladen werden:', error);
-		}
-	}
-
-	async function downloadOriginal(doc: Document) {
-		actionError = '';
-		try {
-			saveBlob(await api.downloadOriginal(doc.id), doc.name);
-		} catch (error) {
-			actionError = `„${displayTitle(doc)}“ konnte nicht heruntergeladen werden.`;
-			console.error('Original konnte nicht heruntergeladen werden:', error);
-		}
-	}
-
-	async function retryProcessing(doc: Document) {
-		actionError = '';
-		// Before the request, because the result may arrive before its answer.
-		documentList.markProcessing(doc.id);
-		try {
-			await api.retryProcessing(doc.id);
-		} catch (error) {
-			const { processingState, failedSteps } = doc;
-			documentList.markProcessed(doc.id, { processingState, failedSteps });
-			actionError = `„${displayTitle(doc)}“ konnte nicht erneut verarbeitet werden.`;
-			console.error('Erneute Verarbeitung fehlgeschlagen:', error);
-		}
-	}
-
-	function promptDelete(doc: Document, e: MouseEvent) {
-		e.stopPropagation();
-		confirmDoc = doc;
-		confirmOpen = true;
-	}
-
-	function promptDeleteFromContext(doc: Document) {
-		confirmDoc = doc;
-		confirmOpen = true;
-	}
-
-	async function confirmDelete() {
-		const doc = confirmDoc;
-		if (!doc) return;
-		actionError = '';
-		deleteLoading = true;
-		try {
-			await api.deleteDocument(doc.id);
-			documentList.remove(doc.id);
-		} catch (error) {
-			actionError = `„${displayTitle(doc)}“ konnte nicht in den Papierkorb verschoben werden.`;
-			console.error('Löschen fehlgeschlagen:', error);
+			await foldersState.create(suggestion);
+		} catch (cause) {
+			// Created in another window in the meantime.
+			if (cause instanceof ApiError && cause.status === 409) void foldersState.load();
+			else error = 'Der Ordner konnte nicht erstellt werden.';
 		} finally {
-			deleteLoading = false;
-			confirmOpen = false;
-			confirmDoc = null;
+			creating = null;
 		}
-	}
-
-	async function uploadFiles(files: FileList) {
-		uploadResults = [];
-		// Copied before the first `await`, because the list can be emptied.
-		for (const file of Array.from(files)) {
-			await uploadFile(file);
-		}
-	}
-
-	async function computeChecksum(file: File): Promise<string> {
-		const buffer = await file.arrayBuffer();
-		return new Promise<string>((resolve, reject) => {
-			const worker = new Worker(new URL('$lib/checksum.worker.ts', import.meta.url), {
-				type: 'module'
-			});
-			worker.onmessage = (e: MessageEvent<string>) => {
-				worker.terminate();
-				resolve(e.data);
-			};
-			worker.onerror = (e) => {
-				worker.terminate();
-				reject(e);
-			};
-			worker.postMessage(buffer, [buffer]);
-		});
-	}
-
-	async function uploadFile(file: File) {
-		pendingFile = file.name;
-		uploadProgress = 0;
-		checksumming = true;
-		const checksum = await computeChecksum(file);
-		checksumming = false;
-
-		try {
-			const result = await api.uploadDocument(file, {
-				checksum,
-				onProgress: (percent) => {
-					uploadProgress = percent;
-				}
-			});
-			void documentList.reload();
-			if (result.status === 'duplicate') {
-				addUploadMessage(`"${file.name}" existiert bereits.`, 'info');
-			} else if (result.status === 'restored') {
-				// The document keeps its old name, which can differ from the uploaded file.
-				const name = await api.getDocument(result.id).then(displayTitle, () => file.name);
-				addUploadMessage(`"${name}" wurde aus dem Papierkorb wiederhergestellt.`, 'success');
-			} else {
-				addUploadMessage(`"${file.name}" erfolgreich hochgeladen!`, 'success');
-			}
-		} catch (error) {
-			const msg =
-				error instanceof ApiError
-					? `Fehler ${error.status}: ${error.message}`
-					: (error as Error).message;
-			addUploadMessage(msg, 'error');
-		} finally {
-			checksumming = false;
-			pendingFile = null;
-			uploadProgress = 0;
-		}
-	}
-
-	function onFileChange() {
-		if (!fileInput?.files?.length) return;
-		void uploadFiles(fileInput.files);
-		// Otherwise choosing the same file again, for example after an error, does
-		// nothing. The files are already copied at this point.
-		fileInput.value = '';
-	}
-
-	function openContextMenu(e: MouseEvent, doc: Document) {
-		e.preventDefault();
-		e.stopPropagation();
-		if (e.type === 'click') {
-			// The menu button, which can also be used with the keyboard.
-			const button = (e.currentTarget as HTMLElement).getBoundingClientRect();
-			ctxMenu = { x: button.left, y: button.bottom, doc };
-		} else {
-			ctxMenu = { x: e.clientX, y: e.clientY, doc };
-		}
-	}
-
-	function closeContextMenu() {
-		ctxMenu = null;
-	}
-
-	async function openInfo(doc: Document) {
-		infoDoc = doc;
-		infoLoading = true;
-		try {
-			const full = await loadSavedDocument(doc.id);
-			// The dialog may have been closed or show another document by now.
-			if (infoDoc?.id === doc.id) infoDoc = full;
-		} catch (error) {
-			console.error('Details konnten nicht geladen werden:', error);
-		} finally {
-			if (infoDoc?.id === doc.id) infoLoading = false;
-		}
-	}
-
-	function onDocumentSaved(saved: DocumentDetails) {
-		// The last change is saved when the dialog closes, so it may be gone already.
-		if (infoDoc?.id === saved.id) infoDoc = saved;
-		documentList.update(saved);
-		updateRecentDocument(saved);
-	}
-
-	/** Errors stay until they are closed, everything else disappears by itself. */
-	function addUploadMessage(msg: string, type: UploadMessage['type']) {
-		const id = ++lastUploadMessageId;
-		uploadResults = [...uploadResults, { id, msg, type }];
-		if (type !== 'error') setTimeout(() => removeUploadResult(id), UPLOAD_MESSAGE_MS);
-	}
-
-	function removeUploadResult(id: number) {
-		uploadResults = uploadResults.filter((result) => result.id !== id);
 	}
 </script>
 
-<ConfirmDialog
-	bind:open={confirmOpen}
-	title="In den Papierkorb verschieben"
-	message={confirmDoc ? `„${displayTitle(confirmDoc)}" wird in den Papierkorb verschoben.` : ''}
-	confirmLabel="Verschieben"
-	loading={deleteLoading}
-	onConfirm={confirmDelete}
-	onCancel={() => {
-		confirmOpen = false;
-		confirmDoc = null;
-	}}
-/>
+{#if editorOpen}
+	<FolderEditorModal onClose={() => (editorOpen = false)} />
+{/if}
 
-<DocumentsPageHeader
-	description={documentList.failed && documentList.docs.length === 0
-		? undefined
-		: filtered
-			? resultLabel
-			: `${resultLabel} gespeichert`}
-	{viewMode}
-	onSetViewMode={setViewMode}
-/>
+<DocumentUploader />
 
-<input type="file" multiple bind:this={fileInput} onchange={onFileChange} class="sr-only" />
+<div class="mb-5 flex flex-wrap items-start justify-between gap-4">
+	<Header level={1} title="Ordner" description="Hier hat alles seinen Platz." class="!mb-0" />
+	<div class="flex flex-wrap gap-2">
+		<a
+			href={resolve('/documents/')}
+			class="inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-neutral-700 outline-none hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-red-500 dark:text-neutral-200 dark:hover:bg-neutral-800"
+		>
+			<Files size={16} aria-hidden="true" />
+			Alle Dokumente
+		</a>
+		{#if shelf.length > 0}
+			<Button onclick={() => (editorOpen = true)}>
+				{#snippet leading()}<Plus size={16} />{/snippet}
+				Neuer Ordner
+			</Button>
+		{/if}
+	</div>
+</div>
 
-<FilterBar {filter} {resultLabel} loading={documentList.loading} onChange={setFilter} />
+{#if error}
+	<Notice kind="error" class="mb-4">{error}</Notice>
+{/if}
 
-{#if documentList.failed}
-	<div
-		class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
-	>
-		<p role="alert">
-			{documentList.docs.length > 0
-				? 'Die Dokumente konnten nicht aktualisiert werden.'
-				: 'Die Dokumente konnten nicht geladen werden.'}
-		</p>
-		<Button size="sm" onclick={() => void documentList.show(filter)}>Erneut versuchen</Button>
+{#if foldersState.failed}
+	<div class="mb-4 flex flex-col items-center gap-4 py-6 text-sm text-neutral-500">
+		<p role="alert">Die Ordner konnten nicht geladen werden.</p>
+		<Button onclick={() => void foldersState.load()}>Erneut versuchen</Button>
 	</div>
 {/if}
 
-{#if actionError}
-	<p
-		role="alert"
-		class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
-	>
-		{actionError}
-	</p>
+{#if foldersState.loaded}
+	<!-- The margin leaves space for the focus rings at the edge of the scroll area. -->
+	<div class="-m-1 min-h-0 flex-1 overflow-y-auto p-1 pb-6">
+		{#if foldersState.unfiledCount > 0}
+			{@const count = foldersState.unfiledCount}
+			<a
+				href={documentsHref({ unfiled: true })}
+				class="mb-6 flex items-center gap-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3.5 text-amber-950 outline-none hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-red-500 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-950/70"
+			>
+				<Inbox size={26} class="shrink-0" aria-hidden="true" />
+				<span class="min-w-0 flex-1">
+					<span class="block text-base font-semibold"
+						>{count === 1
+							? '1 Dokument ist noch nicht einsortiert'
+							: `${count} Dokumente sind noch nicht einsortiert`}</span
+					>
+					<span class="block text-sm opacity-80">Ansehen und in Ordner legen</span>
+				</span>
+			</a>
+		{/if}
+
+		{#if shelf.length > 0}
+			<ul
+				class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+				aria-label="Ordner"
+			>
+				{#each shelf as folder (folder.id)}
+					<li class="grid min-w-0 grid-cols-1"><FolderTile {folder} /></li>
+				{/each}
+				<li class="grid min-w-0 grid-cols-1">
+					<button
+						type="button"
+						onclick={() => (editorOpen = true)}
+						class="flex min-h-36 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-neutral-300 text-sm font-medium text-neutral-600 outline-none hover:border-neutral-400 hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-red-500 dark:border-neutral-700 dark:text-neutral-300 dark:hover:border-neutral-600 dark:hover:bg-neutral-900"
+					>
+						<FolderPlus size={24} aria-hidden="true" />
+						Ordner anlegen
+					</button>
+				</li>
+			</ul>
+		{:else}
+			<div class="py-6 text-center">
+				<h2 class="text-lg font-semibold text-neutral-900 dark:text-neutral-100">
+					Lege deinen ersten Ordner an
+				</h2>
+				<p class="mx-auto mt-1 mb-5 max-w-md text-sm text-neutral-600 dark:text-neutral-400">
+					Ordner sind wie die Ordner im Regal: Jedes Dokument liegt in einem davon.
+				</p>
+				<Button variant="primary" onclick={() => (editorOpen = true)}>
+					{#snippet leading()}<Plus size={16} />{/snippet}
+					Neuer Ordner
+				</Button>
+			</div>
+		{/if}
+
+		{#if suggestions.length > 0}
+			<section aria-labelledby="folder-suggestions" class="mt-8">
+				<h2
+					id="folder-suggestions"
+					class="mb-3 text-sm font-medium text-neutral-600 dark:text-neutral-400 {shelf.length === 0
+						? 'text-center'
+						: ''}"
+				>
+					Oder tippe an, was du brauchst:
+				</h2>
+				<ul class="flex flex-wrap gap-2 {shelf.length === 0 ? 'justify-center' : ''}">
+					{#each suggestions as suggestion (suggestion.name)}
+						<li>
+							<button
+								type="button"
+								disabled={creating !== null}
+								onclick={() => void createSuggested(suggestion)}
+								aria-label={`Ordner „${suggestion.name}“ anlegen`}
+								class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-neutral-300 bg-white px-4 text-sm font-medium text-neutral-800 outline-none hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+							>
+								{#if creating === suggestion.name}
+									<Spinner size={16} />
+								{:else}
+									<Plus
+										size={16}
+										class={FOLDER_COLOR_STYLES[suggestion.color].icon}
+										aria-hidden="true"
+									/>
+								{/if}
+								{suggestion.name}
+							</button>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+	</div>
+{:else if !foldersState.failed}
+	<div class="flex flex-1 items-center justify-center text-neutral-500 dark:text-neutral-400">
+		<Spinner size={20} />
+	</div>
 {/if}
-
-<svelte:window
-	ondragenter={onPageDragEnter}
-	ondragleave={onPageDragLeave}
-	ondragover={onPageDragOver}
-	ondrop={onPageDrop}
-/>
-
-<!-- The old documents stay until the new ones are here, so that nothing flickers. -->
-<div
-	class="flex min-h-0 flex-col transition-opacity delay-150 {viewMode === 'list'
-		? 'flex-1'
-		: ''} {documentList.loading && !showSkeleton ? 'opacity-50' : ''}"
-	aria-busy={documentList.loading}
->
-	<DragDropOverlay
-		visible={dragOver}
-		onFilesDropped={uploadFiles}
-		onClose={() => (dragOver = false)}
-	/>
-
-	{#if documentList.failed && documentList.docs.length === 0}
-		<!-- The message above takes the place of the empty list. -->
-	{:else if viewMode === 'list'}
-		<DocumentsList
-			docs={documentList.docs}
-			loading={showSkeleton}
-			{filtered}
-			{mimeIcon}
-			sort={filter.sort ?? DEFAULT_DOCUMENT_SORT}
-			onSort={(sort) =>
-				setFilter({ ...filter, sort: sort === DEFAULT_DOCUMENT_SORT ? undefined : sort })}
-			{mimeLabel}
-			{formatSize}
-			onRetry={retryProcessing}
-			onOpenArchive={openArchive}
-			onOpenContextMenu={openContextMenu}
-			onDownloadArchive={downloadArchive}
-			onDownloadOriginal={downloadOriginal}
-			onDelete={promptDelete}
-			onSelectTag={addTag}
-			onClearFilter={() => setFilter({ sort: filter.sort })}
-		/>
-	{:else}
-		<DocumentsGrid
-			docs={documentList.docs}
-			loading={showSkeleton}
-			{filtered}
-			{mimeIcon}
-			{formatSize}
-			{truncateFilename}
-			onRetry={retryProcessing}
-			onOpenArchive={openArchive}
-			onOpenContextMenu={openContextMenu}
-			onDownloadArchive={downloadArchive}
-			onDownloadOriginal={downloadOriginal}
-			onDelete={promptDelete}
-			onSelectTag={addTag}
-			onClearFilter={() => setFilter({ sort: filter.sort })}
-		/>
-	{/if}
-</div>
-
-<DocumentContextMenu
-	state={ctxMenu}
-	onClose={closeContextMenu}
-	onOpenArchive={openArchive}
-	onDownloadArchive={downloadArchive}
-	onDownloadOriginal={downloadOriginal}
-	onOpenInfo={openInfo}
-	onDelete={promptDeleteFromContext}
-/>
-
-<UploadToastPanel
-	{pendingFile}
-	{checksumming}
-	{uploadProgress}
-	{uploadResults}
-	onDismiss={removeUploadResult}
-/>
-
-<DocumentInfoModal
-	{infoDoc}
-	loading={infoLoading}
-	{mimeIcon}
-	{mimeLabel}
-	{formatSize}
-	onSaved={onDocumentSaved}
-	onClose={() => (infoDoc = null)}
-/>

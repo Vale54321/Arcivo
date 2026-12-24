@@ -3,6 +3,7 @@
 	import { Pencil, Pin, RefreshCw, Trash2 } from '@lucide/svelte';
 	import { Button, Input, Modal, Spinner } from '@arcivo/ui-components';
 	import { ApiError, type DocumentFilter, type SavedSearch } from '$lib/api';
+	import { foldersState } from '$lib/state/folders.svelte';
 	import { savedSearches } from '$lib/state/saved-searches.svelte';
 	import { tagsState } from '$lib/state/tags.svelte';
 	import { describeFilter, documentsHref, isSameFilter, SORT_LABELS } from './document-filter';
@@ -19,7 +20,7 @@
 	// Suggests the conditions as the name. The filter cannot change while the dialog is open.
 	// svelte-ignore state_referenced_locally
 	let name = $state(
-		describeFilter(filter, tagsState.all)
+		describeFilter(filter, tagsState.all, foldersState.all)
 			.map(({ label }) => label.replaceAll(/[„“]/g, ''))
 			.join(', ')
 			.slice(0, MAX_NAME_LENGTH)
@@ -45,7 +46,7 @@
 	}
 
 	function summary(value: DocumentFilter): string {
-		const parts = describeFilter(value, tagsState.all).map(({ label }) => label);
+		const parts = describeFilter(value, tagsState.all, foldersState.all).map(({ label }) => label);
 		if (value.sort) parts.push(SORT_LABELS[value.sort]);
 		return parts.join(' · ');
 	}

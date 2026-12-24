@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import {
 		ArrowDown,
 		ArrowUp,
@@ -14,6 +15,7 @@
 	import { Button, Spinner } from '@arcivo/ui-components';
 	import DocumentThumbnail from './DocumentThumbnail.svelte';
 	import ProcessingFailure from './ProcessingFailure.svelte';
+	import DocumentPlace from '$lib/components/folders/DocumentPlace.svelte';
 	import DocumentTags from './DocumentTags.svelte';
 	import { displayDate, displayTitle } from './document-formatters';
 
@@ -21,6 +23,9 @@
 		docs,
 		loading,
 		filtered,
+		folderId,
+		emptyText = 'Noch keine Dokumente vorhanden.',
+		before,
 		sort,
 		onSort,
 		mimeIcon,
@@ -32,12 +37,18 @@
 		onDownloadArchive,
 		onDownloadOriginal,
 		onDelete,
+		onMove,
 		onSelectTag,
 		onClearFilter
 	}: {
 		docs: Document[];
 		loading: boolean;
 		filtered: boolean;
+		/** The open folder. Its name is not repeated at every document. */
+		folderId?: string;
+		emptyText?: string;
+		/** Shown above the documents, and scrolls with them. */
+		before?: Snippet;
 		sort: DocumentSort;
 		onSort: (sort: DocumentSort) => void;
 		mimeIcon: (mimeType: string) => typeof FileIcon;
@@ -49,6 +60,7 @@
 		onDownloadArchive: (doc: Document) => void;
 		onDownloadOriginal: (doc: Document) => void;
 		onDelete: (doc: Document, e: MouseEvent) => void;
+		onMove: (doc: Document) => void;
 		onSelectTag: (tag: DocumentTag) => void;
 		onClearFilter: () => void;
 	} = $props();
@@ -116,7 +128,7 @@
 							? 'descending'
 							: undefined}>{@render sortable('Datum', 'date')}</th
 				>
-				<th class="w-24 shrink-0 px-4 py-3 touch:w-13"></th>
+				<th class="w-36 shrink-0 px-4 py-3 touch:w-13"></th>
 			</tr>
 		</thead>
 		<tbody
@@ -124,6 +136,9 @@
 			data-document-scroller
 			{@attach rememberScroll}
 		>
+			{#if before}
+				<tr class="block"><td class="block p-4 pb-2">{@render before()}</td></tr>
+			{/if}
 			{#if loading}
 				{#each [1, 2, 3] as row (row)}
 					<tr class="flex items-center border-b border-neutral-100 dark:border-neutral-800/60">
@@ -152,7 +167,7 @@
 								class="h-3.5 w-20 animate-pulse rounded bg-neutral-100 dark:bg-neutral-800"
 							></div></td
 						>
-						<td class="w-24 shrink-0 px-4 py-3 touch:w-13"></td>
+						<td class="w-36 shrink-0 px-4 py-3 touch:w-13"></td>
 					</tr>
 				{/each}
 			{:else if docs.length === 0}
@@ -160,9 +175,11 @@
 					<td class="flex-1 px-4 py-16 text-center text-sm text-neutral-400">
 						{#if filtered}
 							<p class="mb-4">Kein Dokument passt zu diesem Filter.</p>
-							<Button onclick={onClearFilter}>Alle Dokumente anzeigen</Button>
+							<Button onclick={onClearFilter}
+								>{folderId ? 'Alles im Ordner anzeigen' : 'Alle Dokumente anzeigen'}</Button
+							>
 						{:else}
-							Noch keine Dokumente vorhanden.
+							{emptyText}
 						{/if}
 					</td>
 				</tr>
@@ -218,9 +235,12 @@
 								{mimeLabel(doc.mimeType)} · {formatSize(doc.size)} · {displayDate(doc)}
 							</p>
 							<ProcessingFailure {doc} {onRetry} class="mt-1" />
-							{#if doc.tags.length > 0}
-								<div class="mt-1">
-									<DocumentTags tags={doc.tags} max={4} onSelect={onSelectTag} />
+							{#if doc.folderId !== folderId || doc.tags.length > 0}
+								<div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+									{#if doc.folderId !== folderId}<DocumentPlace {doc} {onMove} />{/if}
+									{#if doc.tags.length > 0}
+										<DocumentTags tags={doc.tags} max={4} onSelect={onSelectTag} />
+									{/if}
 								</div>
 							{/if}
 						</td>
@@ -237,8 +257,8 @@
 						<td class="w-36 shrink-0 px-4 py-3 text-neutral-500 max-sm:hidden"
 							>{displayDate(doc)}</td
 						>
-						<td class="w-24 shrink-0 px-4 py-3 touch:w-13 touch:px-2">
-							<div class="hidden touch:block">
+						<td class="flex w-36 shrink-0 items-center justify-end px-4 py-3 touch:w-13 touch:px-2">
+							<div class="order-last">
 								<Button
 									variant="ghost"
 									iconOnly

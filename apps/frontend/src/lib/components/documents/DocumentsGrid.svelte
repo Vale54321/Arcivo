@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { Archive, Download, EllipsisVertical, Trash2, File as FileIcon } from '@lucide/svelte';
 	import type { Document, DocumentTag } from '$lib/api';
 	import { rememberScroll } from '$lib/state/document-list.svelte';
@@ -6,6 +7,7 @@
 	import { Button, Spinner } from '@arcivo/ui-components';
 	import DocumentThumbnail from './DocumentThumbnail.svelte';
 	import ProcessingFailure from './ProcessingFailure.svelte';
+	import DocumentPlace from '$lib/components/folders/DocumentPlace.svelte';
 	import DocumentTags from './DocumentTags.svelte';
 	import { displayDate, displayTitle } from './document-formatters';
 
@@ -13,6 +15,9 @@
 		docs,
 		loading,
 		filtered,
+		folderId,
+		emptyText = 'Noch keine Dokumente vorhanden.',
+		before,
 		mimeIcon,
 		formatSize,
 		truncateFilename,
@@ -22,12 +27,18 @@
 		onDownloadArchive,
 		onDownloadOriginal,
 		onDelete,
+		onMove,
 		onSelectTag,
 		onClearFilter
 	}: {
 		docs: Document[];
 		loading: boolean;
 		filtered: boolean;
+		/** The open folder. Its name is not repeated at every document. */
+		folderId?: string;
+		emptyText?: string;
+		/** Shown above the documents, and scrolls with them. */
+		before?: Snippet;
 		mimeIcon: (mimeType: string) => typeof FileIcon;
 		formatSize: (bytes: number) => string;
 		truncateFilename: (name: string, maxLength?: number) => string;
@@ -37,12 +48,14 @@
 		onDownloadArchive: (doc: Document) => void;
 		onDownloadOriginal: (doc: Document) => void;
 		onDelete: (doc: Document, e: MouseEvent) => void;
+		onMove: (doc: Document) => void;
 		onSelectTag: (tag: DocumentTag) => void;
 		onClearFilter: () => void;
 	} = $props();
 </script>
 
 <div class="flex-1 overflow-y-auto" data-document-scroller {@attach rememberScroll}>
+	{#if before}<div class="mb-5">{@render before()}</div>{/if}
 	{#if loading}
 		<div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
 			{#each [1, 2, 3, 4, 5, 6, 7, 8] as card (card)}
@@ -65,9 +78,11 @@
 		>
 			{#if filtered}
 				<p class="mb-4">Kein Dokument passt zu diesem Filter.</p>
-				<Button onclick={onClearFilter}>Alle Dokumente anzeigen</Button>
+				<Button onclick={onClearFilter}
+					>{folderId ? 'Alles im Ordner anzeigen' : 'Alle Dokumente anzeigen'}</Button
+				>
 			{:else}
-				Noch keine Dokumente vorhanden.
+				{emptyText}
 			{/if}
 		</div>
 	{:else}
@@ -123,7 +138,7 @@
 								{formatSize(doc.size)} · {displayDate(doc)}
 							</p>
 						</div>
-						<div class="-mr-2 hidden touch:block">
+						<div class="-mr-2">
 							<Button
 								variant="ghost"
 								iconOnly
@@ -136,6 +151,9 @@
 						</div>
 					</div>
 					<ProcessingFailure {doc} {onRetry} class="mt-2" />
+					{#if doc.folderId !== folderId}
+						<div class="mt-1.5"><DocumentPlace {doc} {onMove} /></div>
+					{/if}
 					{#if doc.tags.length > 0}
 						<div class="mt-2"><DocumentTags tags={doc.tags} onSelect={onSelectTag} /></div>
 					{/if}

@@ -1,4 +1,4 @@
-import type { Document, User } from '$lib/api';
+import type { Document, Folder, User } from '$lib/api';
 
 export function createDocument(overrides: Partial<Document> = {}): Document {
 	return {
@@ -7,6 +7,7 @@ export function createDocument(overrides: Partial<Document> = {}): Document {
 		title: null,
 		documentDate: null,
 		tags: [],
+		folderId: null,
 		size: 2048,
 		mimeType: 'application/pdf',
 		fileCreatedAt: '2026-08-01T12:00:00.000Z',
@@ -14,6 +15,18 @@ export function createDocument(overrides: Partial<Document> = {}): Document {
 		hasThumbnail: false,
 		processingState: 'ready',
 		failedSteps: [],
+		...overrides
+	};
+}
+
+export function createFolder(overrides: Partial<Folder> = {}): Folder {
+	return {
+		id: '55555555-5555-4555-8555-555555555555',
+		parentId: null,
+		name: 'Haus',
+		color: 'blue',
+		pinned: false,
+		documentCount: 0,
 		...overrides
 	};
 }

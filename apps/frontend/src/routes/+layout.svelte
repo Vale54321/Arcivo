@@ -11,8 +11,10 @@
 	import { documentViewer } from '$lib/stores';
 	import { updateRecentDocument } from '$lib/state/recent-documents';
 	import { documentList } from '$lib/state/document-list.svelte';
+	import { foldersState } from '$lib/state/folders.svelte';
 	import { savedSearches } from '$lib/state/saved-searches.svelte';
 	import { tagsState } from '$lib/state/tags.svelte';
+	import { uploads } from '$lib/state/uploads.svelte';
 	import { setSidebarContext } from '$lib/state/sidebar.svelte';
 	import { setThemeContext } from '$lib/state/theme.svelte';
 	import { events } from '$lib/events';
@@ -38,11 +40,14 @@
 			tagsState.reset();
 			savedSearches.reset();
 			documentList.reset();
+			foldersState.reset();
+			uploads.reset();
 			return;
 		}
 
 		// The navigation shows the pinned searches. Without them it still works.
 		void savedSearches.load().catch(() => undefined);
+		void foldersState.load();
 
 		void api.getCurrentUser().then(setCurrentUser).catch(clearCurrentUser);
 	});

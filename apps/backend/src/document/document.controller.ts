@@ -99,6 +99,7 @@ export class DocumentController {
           nullable: true,
           example: '2026-07-27T17:16:04.000Z',
         },
+        folderId: { type: 'string', format: 'uuid', description: 'Folder for a new document' },
       },
     },
   })

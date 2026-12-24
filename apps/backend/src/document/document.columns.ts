@@ -17,6 +17,7 @@ export const SUMMARY_COLUMNS = [
   'documents.fileCreatedAt',
   'documents.createdAt',
   'documents.hasThumbnail',
+  'documents.folderId',
 ] as const;
 
 export const selectTags = (eb: ExpressionBuilder<Database, 'documents'>) =>

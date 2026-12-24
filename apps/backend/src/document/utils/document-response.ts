@@ -16,6 +16,7 @@ type DocumentSummary = Pick<
   | 'fileCreatedAt'
   | 'createdAt'
   | 'hasThumbnail'
+  | 'folderId'
 > &
   DocumentProcessing & { tags: DocumentTagResponse[] };
 
@@ -35,5 +36,6 @@ export function toSummaryResponse(document: DocumentSummary): DocumentSummaryRes
     hasThumbnail: document.hasThumbnail,
     processingState: document.processingState,
     failedSteps: document.failedSteps,
+    folderId: document.folderId,
   };
 }

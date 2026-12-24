@@ -26,6 +26,7 @@ import { StorageBucket } from 'storage/storage.interface';
 import { basename, extname } from 'node:path';
 import { DocumentTaskService } from 'jobs/document-task.service';
 import { JobService } from 'jobs/job.service';
+import { FolderService } from 'folder/folder.service';
 import { TagService } from 'tag/tag.service';
 
 /** More than anyone reads in the search dialog. The document list shows all matches. */
@@ -42,6 +43,7 @@ export class DocumentService extends BaseService {
     private readonly tagService: TagService,
     private readonly filterRepository: DocumentFilterRepository,
     private readonly taskService: DocumentTaskService,
+    private readonly folderService: FolderService,
   ) {
     super(loggingService);
   }
@@ -75,6 +77,8 @@ export class DocumentService extends BaseService {
 
     let createdId: string | undefined;
     try {
+      if (dto.folderId) await this.folderService.assertOwned(ownerId, dto.folderId);
+
       const documentEntry = await this.documentRepository.create({
         checksum: checksum,
         name: filename,
@@ -83,6 +87,7 @@ export class DocumentService extends BaseService {
         mimeType: mimeType,
         ownerId,
         fileCreatedAt: fileDate,
+        folderId: dto.folderId ?? null,
       });
 
       const id = documentEntry.id;
@@ -216,6 +221,7 @@ export class DocumentService extends BaseService {
     }
 
     if (dto.tagIds) await this.tagService.assertOwned(ownerId, dto.tagIds);
+    if (dto.folderId) await this.folderService.assertOwned(ownerId, dto.folderId);
 
     const updated = await this.documentRepository.updateMetadataForOwner(id, ownerId, dto);
     if (!updated) throw new NotFoundException(`Document ${id} not found`);

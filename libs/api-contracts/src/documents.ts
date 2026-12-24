@@ -31,6 +31,8 @@ export type SerializedBuffer = z.infer<typeof serializedBufferSchema>;
 export const documentUploadRequestSchema = z
   .object({
     fileCreatedAt: isoDateTimeSchema.optional(),
+    /** Where a new document goes. A document that already exists stays where it is. */
+    folderId: uuidSchema.optional(),
   })
   .strict();
 export type DocumentUploadRequest = z.infer<typeof documentUploadRequestSchema>;
@@ -58,6 +60,8 @@ export const updateDocumentRequestSchema = z
       .optional(),
     /** Replaces all custom fields. */
     customFields: z.array(documentCustomFieldSchema).max(50).optional(),
+    /** Null takes the document out of its folder. */
+    folderId: uuidSchema.nullable().optional(),
     /** Replaces all tags. */
     tagIds: z
       .array(uuidSchema)
@@ -78,6 +82,8 @@ export const documentSummaryResponseSchema = z.object({
   /** The date on the document itself, set by the user. */
   documentDate: isoDateSchema.nullable(),
   tags: z.array(documentTagResponseSchema),
+  /** Null while the document is not filed. */
+  folderId: uuidSchema.nullable(),
   size: z.number().nonnegative(),
   mimeType: z.string(),
   fileCreatedAt: isoDateTimeSchema,

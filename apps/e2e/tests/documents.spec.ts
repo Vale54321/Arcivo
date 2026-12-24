@@ -180,7 +180,7 @@ test('restores and permanently deletes documents in the trash', async ({ page })
   await expectDocumentStatus(page, headers, id, ['', '/file', '/archive', '/thumbnail'], 404);
 
   // The checksum is free again.
-  await page.goto('/');
+  await page.goto('/documents/');
   await upload(page, fixture('notizen.md'));
   await expectUploaded(page, 'notizen.md');
 });

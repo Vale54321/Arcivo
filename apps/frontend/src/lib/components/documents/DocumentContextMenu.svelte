@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Archive, Download, FileText, Info, Trash2 } from '@lucide/svelte';
+	import { Archive, Download, FileText, FolderInput, Info, Trash2 } from '@lucide/svelte';
 	import type { Document } from '$lib/api';
 	import ContextMenu from '$lib/components/ui/ContextMenu.svelte';
 	import { displayTitle } from './document-formatters';
@@ -11,6 +11,7 @@
 		state,
 		onClose,
 		onOpenArchive,
+		onMove,
 		onDownloadArchive,
 		onDownloadOriginal,
 		onOpenInfo,
@@ -19,6 +20,7 @@
 		state: ContextState | null;
 		onClose: () => void;
 		onOpenArchive: (doc: Document) => void;
+		onMove: (doc: Document) => void;
 		onDownloadArchive: (doc: Document) => void;
 		onDownloadOriginal: (doc: Document) => void;
 		onOpenInfo: (doc: Document) => void;
@@ -30,6 +32,11 @@
 		const doc = state.doc;
 		return [
 			{ label: 'Archiv öffnen', icon: FileText, onSelect: () => onOpenArchive(doc) },
+			{
+				label: doc.folderId ? 'In anderen Ordner legen' : 'In Ordner legen',
+				icon: FolderInput,
+				onSelect: () => onMove(doc)
+			},
 			{
 				label: 'Original herunterladen',
 				icon: Download,

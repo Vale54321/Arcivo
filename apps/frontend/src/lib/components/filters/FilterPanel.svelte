@@ -8,6 +8,8 @@
 	import DateRangeFilter from './DateRangeFilter.svelte';
 	import {
 		describeFilter,
+		placeOf,
+		withoutPlace,
 		fromMegabytes,
 		STATE_LABELS,
 		toggled,
@@ -44,7 +46,9 @@
 				filter.tags?.includes(id) || name.toLowerCase().includes(tagQuery.trim().toLowerCase())
 		)
 	);
-	let active = $derived(describeFilter({ ...filter, q: undefined }, tagsState.all).length > 0);
+	let active = $derived(
+		describeFilter({ ...withoutPlace(filter), q: undefined }, tagsState.all).length > 0
+	);
 
 	const patch = (changes: Partial<DocumentFilter>) => onChange({ ...filter, ...changes });
 </script>
@@ -69,7 +73,7 @@
 			<Button
 				variant="ghost"
 				size="sm"
-				onclick={() => onChange({ q: filter.q, sort: filter.sort })}
+				onclick={() => onChange({ ...placeOf(filter), q: filter.q, sort: filter.sort })}
 			>
 				Zurücksetzen
 			</Button>

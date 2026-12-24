@@ -3,6 +3,7 @@
 	import {
 		Bookmark,
 		Files,
+		Folder,
 		FolderOpen,
 		Settings,
 		Tag,
@@ -18,6 +19,8 @@
 		isSameFilter
 	} from '$lib/components/filters/document-filter';
 	import UserAvatar from '$lib/components/users/UserAvatar.svelte';
+	import { FOLDER_COLOR_STYLES } from '$lib/components/folders/folder-colors';
+	import { foldersState } from '$lib/state/folders.svelte';
 	import { savedSearches } from '$lib/state/saved-searches.svelte';
 	import { currentUser } from '$lib/state/current-user';
 	import { ArcivoLogo, Button, NavItem } from '@arcivo/ui-components';
@@ -26,18 +29,13 @@
 
 	type MenuItem = {
 		name: string;
-		href?: '/documents/' | '/tags' | '/trash' | '/settings';
+		href: '/' | '/documents/' | '/tags' | '/trash';
 		icon: LucideIcon;
-		soon?: boolean;
 	};
 
 	const navItems: MenuItem[] = [
-		{
-			name: 'Dokumente',
-			icon: Files,
-			href: '/documents/'
-		},
-		{ name: 'Sammlungen', icon: FolderOpen, soon: true },
+		{ name: 'Ordner', icon: FolderOpen, href: '/' },
+		{ name: 'Dokumente', icon: Files, href: '/documents/' },
 		{ name: 'Tags', icon: Tag, href: '/tags' },
 		{ name: 'Papierkorb', icon: Trash2, href: '/trash' }
 	];
@@ -52,22 +50,20 @@
 	const accountIsActive = $derived(page.url.pathname.startsWith('/account'));
 	const settingsIsActive = $derived(page.url.pathname.startsWith('/settings'));
 
-	const activeSearch = $derived.by(() => {
-		if (!isActivePath('/documents/')) return undefined;
-		const filter = filterFromUrl(page.url);
-		return savedSearches.pinned.find((search) => isSameFilter(search.filter, filter));
-	});
+	const filter = $derived(
+		page.url.pathname.startsWith('/documents/') ? filterFromUrl(page.url) : {}
+	);
+	const activeSearch = $derived(
+		savedSearches.pinned.find((search) => isSameFilter(search.filter, filter))
+	);
+	/** The folder on the shelf that contains the open one. */
+	const activeFolder = $derived(foldersState.path(filter.folder)[0]);
 
-	function isActivePath(path: string): boolean {
-		// The start page shows the documents as well.
-		if (path === '/documents/' && page.url.pathname === '/') return true;
-		return page.url.pathname.startsWith(path);
-	}
-
-	function isActive(href?: string, soon = false): boolean {
-		if (soon || !href) return false;
-		if (href === '/documents/' && activeSearch) return false;
-		return href === '/' ? page.url.pathname === '/' : isActivePath(href);
+	function isActive(href: MenuItem['href']): boolean {
+		// The searches and folders have their own entries.
+		if (activeSearch || activeFolder) return false;
+		if (href === '/') return page.url.pathname === '/' || Boolean(filter.unfiled);
+		return page.url.pathname.startsWith(href) && !filter.unfiled;
 	}
 </script>
 
@@ -87,7 +83,7 @@
 		: '-translate-x-full lg:translate-x-0'}"
 >
 	<div class="mb-6 flex items-center justify-between px-4">
-		<a href={resolve('/documents/')}>
+		<a href={resolve('/')}>
 			<ArcivoLogo size="md" />
 		</a>
 		<Button
@@ -106,14 +102,7 @@
 		{#each navItems as item (item.name)}
 			{@const Icon = item.icon}
 			<li>
-				<NavItem
-					label={item.name}
-					href={item.href ? resolve(item.href) : undefined}
-					active={isActive(item.href, item.soon)}
-					disabled={item.soon}
-					badge={item.soon ? 'Soon' : undefined}
-					title={item.soon ? 'Demnächst verfügbar' : undefined}
-				>
+				<NavItem label={item.name} href={resolve(item.href)} active={isActive(item.href)}>
 					{#snippet leading()}
 						<Icon size={18} />
 					{/snippet}
@@ -122,32 +111,68 @@
 		{/each}
 	</ul>
 
-	{#if savedSearches.pinned.length > 0}
-		<section aria-labelledby="pinned-searches" class="mt-6 flex min-h-0 flex-col">
-			<h2
-				id="pinned-searches"
-				class="px-5 pb-1.5 text-xs font-medium text-neutral-400 dark:text-neutral-500"
-			>
-				Gespeicherte Suchen
-			</h2>
-			<ul class="flex flex-col gap-0.5 overflow-y-auto px-2 pb-2">
-				{#each savedSearches.pinned as search (search.id)}
-					<!-- On small screens the navigation covers the results. -->
-					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-					<li onclick={() => sidebar.close()}>
-						<NavItem
-							label={search.name}
-							href={documentsHref(search.filter)}
-							active={search.id === activeSearch?.id}
-							title={search.name}
-						>
-							{#snippet leading()}<Bookmark size={18} />{/snippet}
-						</NavItem>
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{/if}
+	<div class="mt-6 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pb-2">
+		{#if foldersState.all.length > 0}
+			<section aria-labelledby="shelf-folders">
+				<h2
+					id="shelf-folders"
+					class="px-5 pb-1.5 text-xs font-medium text-neutral-500 dark:text-neutral-400"
+				>
+					Deine Ordner
+				</h2>
+				<ul class="flex flex-col gap-0.5 px-2">
+					{#each foldersState.children(null) as folder (folder.id)}
+						<!-- On small screens the navigation covers the folder. -->
+						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+						<li onclick={() => sidebar.close()}>
+							<NavItem
+								label={folder.name}
+								href={documentsHref({ folder: folder.id })}
+								active={!activeSearch && folder.id === activeFolder?.id}
+								title={folder.name}
+							>
+								{#snippet leading()}
+									<Folder
+										size={18}
+										fill="currentColor"
+										fill-opacity={0.25}
+										class={FOLDER_COLOR_STYLES[folder.color].icon}
+									/>
+								{/snippet}
+							</NavItem>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
+		{#if savedSearches.pinned.length > 0}
+			<section aria-labelledby="pinned-searches">
+				<h2
+					id="pinned-searches"
+					class="px-5 pb-1.5 text-xs font-medium text-neutral-400 dark:text-neutral-500"
+				>
+					Gespeicherte Suchen
+				</h2>
+				<ul class="flex flex-col gap-0.5 px-2">
+					{#each savedSearches.pinned as search (search.id)}
+						<!-- On small screens the navigation covers the results. -->
+						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+						<li onclick={() => sidebar.close()}>
+							<NavItem
+								label={search.name}
+								href={documentsHref(search.filter)}
+								active={search.id === activeSearch?.id}
+								title={search.name}
+							>
+								{#snippet leading()}<Bookmark size={18} />{/snippet}
+							</NavItem>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+	</div>
 
 	<ul
 		class="mt-auto flex shrink-0 flex-col gap-0.5 border-t border-neutral-200 px-2 pt-4 dark:border-neutral-800"

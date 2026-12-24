@@ -4,10 +4,12 @@
 
 	let {
 		visible,
+		folderName,
 		onFilesDropped,
 		onClose
 	}: {
 		visible: boolean;
+		folderName?: string;
 		onFilesDropped: (files: FileList) => void;
 		onClose: () => void;
 	} = $props();
@@ -43,7 +45,7 @@
 				<Upload size={32} />
 			</span>
 			<p class="text-base font-semibold text-neutral-900 dark:text-neutral-100">
-				Dateien hier ablegen
+				{folderName ? `In „${folderName}“ ablegen` : 'Dateien hier ablegen'}
 			</p>
 			<p class="text-sm text-neutral-500">Mehrere Dateien werden unterstützt</p>
 		</div>

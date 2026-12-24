@@ -28,7 +28,7 @@ test('logs in with Pocket ID and keeps the session', async ({ page }) => {
   await allowAccess(page);
 
   // Arcivo created an account with the name from Pocket ID.
-  await expect(page.getByText('0 Dokumente gespeichert')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ordner', level: 1 })).toBeVisible();
   await expect(page).toHaveURL('/');
   await openSidebarOnSmallScreen(page);
   const account = page.getByRole('link', { name: user.displayName });
@@ -43,7 +43,7 @@ test('logs in with Pocket ID and keeps the session', async ({ page }) => {
   // Without a valid access token, the session cookie gets a new one.
   await page.evaluate(() => localStorage.setItem('arcivo:access-token', 'expired'));
   await page.reload();
-  await expect(page.getByText('0 Dokumente gespeichert')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ordner', level: 1 })).toBeVisible();
 
   await page.goto('/account/');
   await expect(page.getByText(`${user.email} · zuletzt am`)).toBeVisible();
@@ -95,7 +95,7 @@ test('links and unlinks Pocket ID on the account page', async ({ page }) => {
   await page.getByRole('button', { name: 'Abmelden' }).click();
   await expect(page).toHaveURL('/login/');
   await page.getByRole('button', LOGIN_BUTTON).click();
-  await expect(page.getByText('0 Dokumente gespeichert')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ordner', level: 1 })).toBeVisible();
 
   await page.goto('/account/');
   await page.getByRole('button', { name: 'Verknüpfung mit Pocket ID entfernen' }).click();
