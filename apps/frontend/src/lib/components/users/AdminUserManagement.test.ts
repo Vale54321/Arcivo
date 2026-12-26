@@ -1,7 +1,9 @@
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { get } from 'svelte/store';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError, type User } from '$lib/api';
+import { api, ApiError, type ServerSettings, type User } from '$lib/api';
+import { currentUser, setCurrentUser } from '$lib/state/current-user';
 import { createDeferred, createUser } from '$lib/testing/fixtures';
 import AdminUserManagement from './AdminUserManagement.svelte';
 
@@ -12,9 +14,19 @@ const grace = createUser({
 	displayName: 'Grace Hopper'
 });
 
+function oidcSettings(adminGroup: string, enabled = true): ServerSettings {
+	const state = (value: string | boolean) => ({ value, isSet: true, source: 'database' });
+	return {
+		uiConfigDisabled: false,
+		settings: { 'auth.oidc.enabled': state(enabled), 'auth.oidc.adminGroup': state(adminGroup) },
+		system: []
+	} as unknown as ServerSettings;
+}
+
 describe('AdminUserManagement', () => {
 	const getUsers = vi.spyOn(api, 'getUsers');
 	const getLoginOptions = vi.spyOn(api, 'getLoginOptions');
+	const getSettings = vi.spyOn(api, 'getSettings');
 	const createUserRequest = vi.spyOn(api, 'createUser');
 	const updateUser = vi.spyOn(api, 'updateUser');
 	const resetUserPassword = vi.spyOn(api, 'resetUserPassword');
@@ -41,6 +53,7 @@ describe('AdminUserManagement', () => {
 			passwordLoginEnabled: true,
 			redirectProviders: [{ id: 'oidc', name: 'Pocket ID' }]
 		});
+		getSettings.mockResolvedValue(oidcSettings(''));
 	});
 
 	it('lists the users', async () => {
@@ -79,7 +92,7 @@ describe('AdminUserManagement', () => {
 	});
 
 	it.each([
-		[new ApiError(403, 'Kein Zugriff'), 'Kein Zugriff'],
+		[new ApiError(403, 'Forbidden'), 'Nur Administratoren können Benutzer verwalten.'],
 		[new TypeError('network error'), 'Benutzer konnten nicht geladen werden.']
 	])('says why the users could not be loaded', async (cause, message) => {
 		getUsers.mockRejectedValue(cause);
@@ -203,6 +216,72 @@ describe('AdminUserManagement', () => {
 			saving.resolve(grace);
 			await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 			expect(updateUser).toHaveBeenCalledTimes(1);
+		});
+	});
+
+	describe('administrator role', () => {
+		const admin = { ...ada, isAdmin: true };
+		const checkbox = () =>
+			screen.getByRole<HTMLInputElement>('checkbox', { name: 'Administrator' });
+
+		async function edit(user: User, users: User[]) {
+			getUsers.mockResolvedValue(users);
+			render(AdminUserManagement);
+			await screen.findByText(user.email);
+			await userEvent.click(
+				screen.getAllByRole('button', { name: 'Bearbeiten' })[users.indexOf(user)]
+			);
+		}
+
+		it('is given with the checkbox and shown in the list', async () => {
+			updateUser.mockResolvedValue({ ...grace, isAdmin: true });
+			await edit(grace, [admin, grace]);
+			expect(checkbox().checked).toBe(false);
+
+			await userEvent.click(checkbox());
+			await click('Speichern');
+
+			await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			expect(updateUser).toHaveBeenCalledWith(grace.id, {
+				displayName: grace.displayName,
+				email: grace.email,
+				isAdmin: true
+			});
+			expect(screen.getAllByText('Administrator')).toHaveLength(2);
+		});
+
+		it('updates the own user in the app when it is taken away', async () => {
+			const other = { ...grace, isAdmin: true };
+			setCurrentUser(admin);
+			updateUser.mockResolvedValue(ada);
+			await edit(admin, [admin, other]);
+
+			await userEvent.click(checkbox());
+			await click('Speichern');
+
+			await vi.waitFor(() => expect(get(currentUser)?.isAdmin).toBe(false));
+			expect(updateUser.mock.calls[0][1].isAdmin).toBe(false);
+		});
+
+		it('cannot be taken from the last administrator with a password', async () => {
+			await edit(admin, [admin, { ...grace, isAdmin: true, hasPassword: false }]);
+
+			expect(checkbox().checked).toBe(true);
+			expect(checkbox().disabled).toBe(true);
+			expect(screen.getByText(/Mindestens ein Administrator mit Passwort/)).toBeTruthy();
+		});
+
+		it.each([
+			['is linked', ['oidc'], oidcSettings('admins'), true],
+			['is not linked', [], oidcSettings('admins'), false],
+			['has no administrator group', ['oidc'], oidcSettings(''), false],
+			['is turned off', ['oidc'], oidcSettings('admins', false), false]
+		])('explains the group when OIDC %s', async (_, identityProviders, settings, expected) => {
+			getSettings.mockResolvedValue(settings);
+			const user = { ...grace, identityProviders };
+			await edit(user, [admin, user]);
+
+			expect(screen.queryByText(/entscheidet die Gruppe/) !== null).toBe(expected);
 		});
 	});
 });

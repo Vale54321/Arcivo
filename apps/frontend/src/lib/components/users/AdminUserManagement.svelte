@@ -3,12 +3,16 @@
 	import { Plus } from '@lucide/svelte';
 	import { ApiError, api, type User } from '$lib/api';
 	import { providerName, type RedirectProvider } from '$lib/auth/provider-name';
+	import Notice from '$lib/components/Notice.svelte';
 	import TagChip from '$lib/components/tags/TagChip.svelte';
 	import UserAvatar from './UserAvatar.svelte';
+	import { currentUser, setCurrentUser } from '$lib/state/current-user';
 	import { Button, Header, Input, Modal, Spinner } from '@arcivo/ui-components';
 
 	let users = $state<User[]>([]);
 	let providers = $state<RedirectProvider[]>([]);
+	/** Set when the login with OIDC decides who is an administrator. */
+	let oidcAdminGroup = $state('');
 	let loading = $state(true);
 	let creating = $state(false);
 	let createDialogOpen = $state(false);
@@ -26,8 +30,18 @@
 	let newPassword = $state('');
 	let editEmail = $state('');
 	let editDisplayName = $state('');
+	let editIsAdmin = $state(false);
 	let resetPassword = $state('');
 	let editingBusy = $derived(saving || resettingPassword);
+	const editedUser = $derived(users.find(({ id }) => id === editingUserId));
+	// The server refuses to remove the role in this case.
+	const isLastAdmin = $derived(
+		Boolean(editedUser?.isAdmin) &&
+			!users.some((user) => user.id !== editingUserId && user.isAdmin && user.hasPassword)
+	);
+	const roleComesFromOidc = $derived(
+		oidcAdminGroup !== '' && Boolean(editedUser?.identityProviders.includes('oidc'))
+	);
 
 	onMount(() => {
 		void loadUsers();
@@ -41,15 +55,24 @@
 		loading = true;
 		error = '';
 		try {
-			const [options, loadedUsers] = await Promise.all([
+			const [options, settings, loadedUsers] = await Promise.all([
 				// Only needed for the names of the providers.
 				api.getLoginOptions().catch(() => null),
+				// Only needed for the hint about the administrator group.
+				api.getSettings().catch(() => null),
 				api.getUsers()
 			]);
 			providers = options?.redirectProviders ?? [];
+			const oidc = settings?.settings;
+			oidcAdminGroup = oidc?.['auth.oidc.enabled'].value
+				? String(oidc['auth.oidc.adminGroup'].value ?? '')
+				: '';
 			users = loadedUsers;
 		} catch (cause) {
-			error = message(cause, 'Benutzer konnten nicht geladen werden.');
+			error =
+				cause instanceof ApiError && cause.status === 403
+					? 'Nur Administratoren können Benutzer verwalten.'
+					: message(cause, 'Benutzer konnten nicht geladen werden.');
 		} finally {
 			loading = false;
 		}
@@ -101,6 +124,7 @@
 		editingUserId = user.id;
 		editEmail = user.email;
 		editDisplayName = user.displayName;
+		editIsAdmin = user.isAdmin;
 		resetPassword = '';
 		editError = '';
 		editSuccess = '';
@@ -111,6 +135,7 @@
 	function resetEditForm() {
 		editEmail = '';
 		editDisplayName = '';
+		editIsAdmin = false;
 		resetPassword = '';
 		editError = '';
 		editSuccess = '';
@@ -123,17 +148,20 @@
 	}
 
 	async function saveUser() {
-		if (!editingUserId || editingBusy) return;
+		if (!editedUser || editingBusy) return;
 		editError = '';
 		editSuccess = '';
 		success = '';
 		saving = true;
 		try {
-			const updated = await api.updateUser(editingUserId, {
+			const updated = await api.updateUser(editedUser.id, {
 				email: editEmail.trim(),
-				displayName: editDisplayName.trim()
+				displayName: editDisplayName.trim(),
+				...(editIsAdmin !== editedUser.isAdmin && { isAdmin: editIsAdmin })
 			});
 			users = users.map((user) => (user.id === updated.id ? updated : user));
+			// The navigation shows the own name, and the role decides what is visible.
+			if (updated.id === $currentUser?.id) setCurrentUser(updated);
 			editingUserId = null;
 			resetEditForm();
 			success = `${updated.displayName} wurde gespeichert.`;
@@ -166,11 +194,11 @@
 	}
 </script>
 
-<section class="mt-10 border-t border-neutral-200 pt-8 dark:border-neutral-800">
+<section>
 	<div class="mb-5 flex flex-wrap items-start justify-between gap-4">
 		<Header
 			title="Benutzerverwaltung"
-			description="Erstelle Benutzer, aktualisiere ihre Kontodaten oder setze ein neues Passwort."
+			description="Erstelle Benutzer, ändere ihre Kontodaten und Rollen oder setze ein neues Passwort."
 			class="!mb-0"
 		/>
 		<Button variant="primary" onclick={openCreateDialog}>
@@ -280,6 +308,39 @@
 					disabled={editingBusy}
 				/>
 			</div>
+			<div>
+				<label
+					class="flex w-fit items-center gap-2 text-sm font-medium text-neutral-700 dark:text-neutral-300 {isLastAdmin
+						? 'cursor-not-allowed'
+						: 'cursor-pointer'}"
+				>
+					<input
+						type="checkbox"
+						bind:checked={editIsAdmin}
+						disabled={editingBusy || isLastAdmin}
+						aria-describedby="admin-role-description"
+						class="size-4 accent-red-600"
+					/>
+					Administrator
+				</label>
+				<p
+					id="admin-role-description"
+					class="mt-1 pl-6 text-sm text-neutral-500 dark:text-neutral-400"
+				>
+					{#if isLastAdmin}
+						Mindestens ein Administrator mit Passwort muss bleiben. Mache zuerst einen anderen
+						Benutzer dazu.
+					{:else}
+						Darf Benutzer verwalten und die Server-Einstellungen ändern.
+					{/if}
+				</p>
+				{#if roleComesFromOidc}
+					<Notice kind="info" class="mt-3">
+						Bei jeder Anmeldung über {providerName(providers, 'oidc')} entscheidet die Gruppe „{oidcAdminGroup}“
+						neu, ob dieser Benutzer Administrator ist. Eine Änderung hier gilt nur bis dahin.
+					</Notice>
+				{/if}
+			</div>
 		</form>
 
 		<form
@@ -364,9 +425,16 @@
 						<div class="flex items-center justify-between gap-4">
 							<UserAvatar name={user.displayName} pictureUrl={user.pictureUrl} size="md" />
 							<div class="min-w-0 flex-1">
-								<p class="truncate font-medium text-neutral-900 dark:text-neutral-100">
-									{user.displayName}
-								</p>
+								<div class="flex items-center gap-2">
+									<p class="truncate font-medium text-neutral-900 dark:text-neutral-100">
+										{user.displayName}
+									</p>
+									{#if user.isAdmin}
+										<span class="flex shrink-0">
+											<TagChip tag={{ name: 'Administrator', color: 'red' }} />
+										</span>
+									{/if}
+								</div>
 								<p class="truncate text-sm text-neutral-500 dark:text-neutral-400">
 									{user.email}
 								</p>

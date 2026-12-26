@@ -7,7 +7,6 @@
 	import { Area, Button, Header, Input, Spinner } from '@arcivo/ui-components';
 	import { setCurrentUser } from '$lib/state/current-user';
 	import LinkedAccounts from '$lib/components/account/LinkedAccounts.svelte';
-	import AdminUserManagement from '$lib/components/users/AdminUserManagement.svelte';
 	import UserAvatar from '$lib/components/users/UserAvatar.svelte';
 	import { LogOut } from '@lucide/svelte';
 
@@ -18,7 +17,6 @@
 	let saving = $state(false);
 	let error = $state('');
 	let success = $state('');
-	let unlinkCount = $state(0);
 
 	onMount(() => {
 		void loadUser();
@@ -41,7 +39,6 @@
 	}
 
 	async function handleUnlinked() {
-		unlinkCount++;
 		// The picture belongs to the linked account.
 		try {
 			user = await api.getCurrentUser();
@@ -185,12 +182,5 @@
 		</Area>
 
 		<LinkedAccounts onUnlinked={() => void handleUnlinked()} />
-
-		{#if user.isAdmin}
-			<!-- The list also shows how the own account logs in. -->
-			{#key unlinkCount}
-				<AdminUserManagement />
-			{/key}
-		{/if}
 	{/if}
 </div>

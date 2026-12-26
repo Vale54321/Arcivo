@@ -5,7 +5,8 @@
 
 	const tabs = [
 		{ label: 'Dieses Gerät', href: resolve('/settings') },
-		{ label: 'Server', href: resolve('/settings/server') }
+		{ label: 'Server', href: resolve('/settings/server') },
+		{ label: 'Benutzer', href: resolve('/settings/users') }
 	];
 
 	function isActive(href: string): boolean {

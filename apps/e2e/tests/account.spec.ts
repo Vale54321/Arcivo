@@ -17,8 +17,6 @@ test('changes the own name and email address', async ({ page }) => {
   const email = page.getByLabel('E-Mail-Adresse');
   await expect(name).toHaveValue(user.displayName);
   await expect(email).toHaveValue(user.email);
-  // Only administrators may manage users.
-  await expect(page.getByRole('heading', { name: 'Benutzerverwaltung' })).toHaveCount(0);
 
   const newEmail = `e2e-${randomUUID()}@example.com`;
   await name.fill('Erika Beispiel');
@@ -141,11 +139,42 @@ test('administrators reset passwords', async ({ page, browser }) => {
   await authorize(page.request, user.email, newPassword);
 });
 
+test('administrators make other users administrators', async ({ page, browser }) => {
+  const user = await createUser(page.request);
+  const context = await browser.newContext();
+  const userPage = await context.newPage();
+  await logIn(userPage, user.email, user.password);
+  await userPage.goto('/settings/users/');
+  await expect(userPage.getByRole('alert')).toContainText('Nur Administratoren');
+
+  await openUserManagement(page);
+  const dialog = await editUser(page, user.email);
+  const checkbox = dialog.getByRole('checkbox', { name: 'Administrator' });
+  await expect(checkbox).not.toBeChecked();
+  await checkbox.check();
+  await takeScreenshot(page, 'user-admin');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expectPageFitsScreen(page);
+  await takeScreenshot(page, 'settings-users');
+
+  await userPage.reload();
+  await expect(userPage.getByRole('link', { name: 'Benutzer', exact: true })).toBeVisible();
+  await expect(userPage.getByText(user.email)).toBeVisible();
+  await context.close();
+
+  // Other tests expect only one administrator.
+  await editUser(page, user.email);
+  await checkbox.uncheck();
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(dialog).toBeHidden();
+});
+
 async function openUserManagement(page: Page): Promise<void> {
   await page.goto('/login/');
   await submitLogin(page, ADMIN.email, ADMIN.password);
   await expect(page).toHaveURL('/');
-  await page.goto('/account/');
+  await page.goto('/settings/users/');
   await expect(page.getByRole('heading', { name: 'Benutzerverwaltung' })).toBeVisible();
 }
 

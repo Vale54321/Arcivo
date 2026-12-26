@@ -132,7 +132,7 @@ test('administrators see how each user logs in', async ({ page, browser }) => {
   await expect(page).toHaveURL('/login/');
   await submitLogin(page, ADMIN.email, ADMIN.password);
   await expect(page).toHaveURL('/');
-  await page.goto('/account/');
+  await page.goto('/settings/users/');
 
   for (const [email, tags] of [
     [pocketIdUser.email, ['Pocket ID']],

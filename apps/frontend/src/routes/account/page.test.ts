@@ -21,7 +21,6 @@ describe('account page', () => {
 
 	beforeEach(() => {
 		vi.resetAllMocks();
-		vi.spyOn(api, 'getUsers').mockResolvedValue([]);
 		vi.spyOn(api, 'getIdentities').mockResolvedValue([]);
 		vi.spyOn(api, 'getLoginOptions').mockResolvedValue({
 			passwordLoginEnabled: true,
@@ -70,15 +69,6 @@ describe('account page', () => {
 			'Kontodaten konnten nicht geladen werden.'
 		);
 		expect(screen.queryByLabelText(/Anzeigename/)).toBeNull();
-	});
-
-	it.each([true, false])('shows the user management to admins only (%s)', async (isAdmin) => {
-		getCurrentUser.mockResolvedValue({ ...user, isAdmin });
-
-		render(AccountPage);
-		await nameField();
-
-		expect(screen.queryByRole('heading', { name: 'Benutzerverwaltung' }) !== null).toBe(isAdmin);
 	});
 
 	it('shows the picture of the provider until it is unlinked', async () => {
