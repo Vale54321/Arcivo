@@ -27,6 +27,7 @@ export function createUser(overrides: Partial<User> = {}): User {
 		hasPassword: true,
 		identityProviders: [],
 		pictureUrl: null,
+		adminManagedBy: null,
 		createdAt: '2026-08-01T12:00:00.000Z',
 		updatedAt: '2026-08-01T12:00:00.000Z',
 		...overrides

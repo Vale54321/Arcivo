@@ -126,7 +126,10 @@ export class UserController {
   @ApiOkResponse({ description: 'User updated' })
   @ApiBadRequestResponse({ description: 'Invalid user data or UUID' })
   @ApiNotFoundResponse({ description: 'User not found' })
-  @ApiConflictResponse({ description: 'Email address is already in use' })
+  @ApiConflictResponse({
+    description:
+      'Email address is already in use, or the role cannot be changed because the identity provider decides about it or no other administrator has a password',
+  })
   async update(
     @Param(new ZodValidationPipe(idParamsSchema)) params: IdParams,
     @CurrentUser() currentUser: AuthenticatedUser,

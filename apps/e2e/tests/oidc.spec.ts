@@ -147,6 +147,28 @@ test('administrators see how each user logs in', async ({ page, browser }) => {
   await takeScreenshot(page, 'user-login-tags');
 });
 
+test('the provider can decide who is an administrator', async ({ page }) => {
+  await page.goto('/login/');
+  await submitLogin(page, ADMIN.email, ADMIN.password);
+  await expect(page).toHaveURL('/');
+  await page.goto('/settings/server/');
+  const oidc = page.getByRole('form', { name: 'OpenID Connect' });
+  const sync = oidc.getByRole('switch', { name: 'Administratoren vom Anbieter übernehmen' });
+  const group = oidc.getByLabel('Administrator-Gruppe', { exact: true });
+  await expect(sync).not.toBeChecked();
+  await expect(group).toHaveCount(0);
+
+  // Not saved, because all browsers share the server.
+  await sync.click();
+  await expect(group).toBeVisible();
+  await oidc.getByRole('button', { name: 'Speichern' }).click();
+  await expect(oidc.getByText('Wird benötigt, um Administratoren')).toBeVisible();
+  await group.fill('arcivo-admins');
+  await sync.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await expectPageFitsScreen(page);
+  await takeScreenshot(page, 'server-settings-admins');
+});
+
 test('shows the server settings to administrators only', async ({ page }) => {
   await page.goto('/login/');
   await submitLogin(page, ADMIN.email, ADMIN.password);

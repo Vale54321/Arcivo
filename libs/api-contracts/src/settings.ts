@@ -164,6 +164,17 @@ export const SETTINGS = {
     schema: z.boolean(),
     default: false,
   }),
+  /**
+   * Whether the provider decides who is an administrator. Until it is set, it is
+   * on if there is an administrator group: the group alone used to turn it on.
+   */
+  'auth.oidc.syncAdmins': define({
+    section: 'oidc',
+    type: 'boolean',
+    env: 'ARCIVO_OIDC_SYNC_ADMINS',
+    schema: z.boolean(),
+    default: false,
+  }),
   'auth.oidc.adminGroup': define({
     section: 'oidc',
     type: 'text',

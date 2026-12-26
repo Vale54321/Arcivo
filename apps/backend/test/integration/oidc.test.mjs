@@ -63,6 +63,7 @@ beforeEach(async () => {
     'auth.oidc.clientId': CLIENT.id,
     'auth.oidc.clientSecret': CLIENT.secret,
     'auth.oidc.autoRegister': true,
+    'auth.oidc.syncAdmins': null,
     'auth.oidc.adminGroup': null,
   });
 });
@@ -213,6 +214,46 @@ test('the admin group decides about the role', async () => {
   await browser.follow(LOGIN);
   assert.equal((await currentUser(token)).isAdmin, false);
   assert.equal((await request(server, 'GET', '/v1/settings', { token })).status, 403);
+});
+
+test('administrators are set in Arcivo unless the provider decides', async () => {
+  provider.person = newPerson({ groups: ['arcivo-admins'] });
+  const browser = createBrowser(server);
+  await browser.follow(LOGIN);
+  const { id, adminManagedBy } = await currentUser(await browser.accessToken());
+  assert.equal(adminManagedBy, null);
+  const setAdmin = async (isAdmin, userId = id) =>
+    (
+      await request(server, 'PATCH', `/v1/users/${userId}`, {
+        token: admin.token,
+        json: { isAdmin },
+      })
+    ).status;
+  const isAdmin = async () => (await currentUser(await browser.accessToken())).isAdmin;
+
+  // A saved group has no effect while the option is off.
+  await changeSettings({ 'auth.oidc.syncAdmins': false, 'auth.oidc.adminGroup': 'arcivo-admins' });
+  await browser.follow(LOGIN);
+  assert.equal(await isAdmin(), false);
+  provider.person = { ...provider.person, groups: [] };
+  assert.equal(await setAdmin(true), 200);
+  await browser.follow(LOGIN);
+  assert.equal(await isAdmin(), true);
+
+  await changeSettings({ 'auth.oidc.syncAdmins': true });
+  assert.equal((await currentUser(await browser.accessToken())).adminManagedBy, 'oidc');
+  assert.equal(await setAdmin(false), 409);
+  await browser.follow(LOGIN);
+  assert.equal(await isAdmin(), false);
+  assert.equal(await setAdmin(true), 409);
+
+  // The provider never decides about users without a linked account.
+  const local = await createUser(server, admin.token, 'Local');
+  assert.equal(await setAdmin(true, local.id), 200);
+  assert.equal(await setAdmin(false, local.id), 200);
+
+  const { settings } = await changeSettings({ 'auth.oidc.adminGroup': '' }, 400);
+  assert.deepEqual(settings, { 'auth.oidc.adminGroup': 'required' });
 });
 
 test('an unknown group changes no role, and one administrator with a password stays', async () => {

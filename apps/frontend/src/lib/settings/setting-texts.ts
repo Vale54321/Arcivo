@@ -101,11 +101,17 @@ export const SETTING_TEXTS: Record<SettingKey, SettingText> = {
 		description:
 			'Wer sich beim Anbieter anmelden darf, bekommt ein Arcivo-Konto, mit der E-Mail-Adresse, die der Anbieter nennt. Bestehende Konten verknüpft jeder selbst unter „Mein Konto“.'
 	},
+	'auth.oidc.syncAdmins': {
+		label: 'Administratoren vom Anbieter übernehmen',
+		description:
+			'Wenn eingeschaltet, entscheidet der Anbieter bei jeder Anmeldung, wer Administrator ist. Bei verknüpften Benutzern ist die Rolle dann in der Benutzerverwaltung gesperrt.'
+	},
 	'auth.oidc.adminGroup': {
 		label: 'Administrator-Gruppe',
 		description:
-			'Bei jeder Anmeldung wird Administrator, wer in dieser Gruppe ist. Alle anderen verlieren die Rolle, außer dem letzten Administrator mit Passwort. Braucht meist den zusätzlichen Scope „groups“. Leer lassen, um Rollen in Arcivo zu verwalten.',
-		placeholder: 'arcivo-admins'
+			'Wer beim Anbieter in dieser Gruppe ist, wird Administrator. Alle anderen verlieren die Rolle bei der nächsten Anmeldung, außer dem letzten Administrator mit Passwort. Braucht meist den zusätzlichen Scope „groups“.',
+		placeholder: 'arcivo-admins',
+		required: 'Wird benötigt, um Administratoren vom Anbieter zu übernehmen.'
 	},
 	'documents.trashRetentionDays': {
 		label: 'Papierkorb leeren nach (Tage)',

@@ -8,6 +8,7 @@ import {
   type RedirectAuthProvider,
   type RedirectLogin,
 } from '../auth-provider.interface';
+import { syncedAdminGroup } from './oidc-admins';
 import { hasGroups, toExternalIdentity } from './oidc-claims';
 
 const REQUIRED_SETTINGS = [
@@ -37,6 +38,13 @@ export class OidcAuthProvider implements RedirectAuthProvider {
         ? Object.fromEntries(
             REQUIRED_SETTINGS.filter((key) => !values[key]).map((key) => [key, 'required']),
           )
+        : {},
+    );
+    settings.addRule((values) =>
+      values['auth.oidc.enabled'] &&
+      values['auth.oidc.syncAdmins'] &&
+      !values['auth.oidc.adminGroup']
+        ? { 'auth.oidc.adminGroup': 'required' }
         : {},
     );
     settings.watch(
@@ -91,7 +99,7 @@ export class OidcAuthProvider implements RedirectAuthProvider {
         ? await client.fetchUserInfo(configuration, tokens.access_token, idToken.sub)
         : {};
       const claims = { ...idToken, ...userInfo, iss: idToken.iss, sub: idToken.sub };
-      const adminGroup = this.settings.get('auth.oidc.adminGroup');
+      const adminGroup = syncedAdminGroup(this.settings.all());
       if (adminGroup && !hasGroups(claims)) {
         this.logger.warn(
           'The provider sent no "groups" claim, so the administrator group has no effect. ' +

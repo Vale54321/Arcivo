@@ -176,6 +176,34 @@ describe(SettingsService.name, () => {
     await expect(service.update({ 'auth.oidc.enabled': true })).rejects.toThrow();
   });
 
+  describe('who decides about administrators', () => {
+    const key = 'auth.oidc.syncAdmins';
+
+    it('is Arcivo by default', async () => {
+      expect((await start()).get(key)).toBe(false);
+    });
+
+    it('stays the provider after an update with an administrator group', async () => {
+      expect((await start({ ARCIVO_OIDC_ADMIN_GROUP: 'admins' })).get(key)).toBe(true);
+
+      rows.set('auth.oidc.adminGroup', '"admins"');
+      const service = await start();
+      expect(service.get(key)).toBe(true);
+
+      await service.update({ [key]: false });
+      expect(service.get(key)).toBe(false);
+      expect((await start()).get(key)).toBe(false);
+    });
+
+    it('is Arcivo if the environment says so', async () => {
+      const service = await start({
+        ARCIVO_OIDC_ADMIN_GROUP: 'admins',
+        ARCIVO_OIDC_SYNC_ADMINS: 'false',
+      });
+      expect(service.get(key)).toBe(false);
+    });
+  });
+
   it('tells watchers once at the start and after changes of their settings', async () => {
     const service = create();
     const apply = jest.fn();

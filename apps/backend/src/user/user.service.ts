@@ -5,9 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DatabaseError } from 'pg';
+import { syncedAdminGroup } from 'auth/providers/oidc/oidc-admins';
 import { SessionService } from 'auth/sessions/session.service';
 import { BaseService } from 'logging/base.service';
 import { LoggingService } from 'logging/logging.service';
+import { SettingsService } from 'settings/settings.service';
 import { UserCredentialsEntity, UserEntity } from 'database/database.types';
 import type {
   CreateUserRequest,
@@ -30,6 +32,7 @@ export class UserService extends BaseService {
     private readonly userRepository: UserRepository,
     private readonly passwordService: PasswordService,
     private readonly sessionService: SessionService,
+    private readonly settings: SettingsService,
     loggingService: LoggingService,
   ) {
     super(loggingService);
@@ -68,20 +71,22 @@ export class UserService extends BaseService {
       throw new BadRequestException('At least one field must be provided');
     }
 
-    const update: UpdateUserData = { ...dto, updatedAt: new Date() };
+    if (dto.isAdmin !== undefined) {
+      const current = await this.findById(id);
+      if (current.adminManagedBy && dto.isAdmin !== current.isAdmin) {
+        throw new ConflictException('The identity provider decides who is an administrator');
+      }
+    }
+
+    const update: UpdateUserData = { ...dto };
     if (update.email) update.email = this.normalizeEmail(update.email);
     if (update.displayName) update.displayName = update.displayName.trim();
+    return await this.save(id, update);
+  }
 
-    try {
-      const user = await this.userRepository.update(id, update);
-
-      if (!user) throw new NotFoundException(`User ${id} not found`);
-
-      this.logger.log(`Updated user ${id}`);
-      return this.toResponse(user);
-    } catch (error) {
-      this.rethrowDatabaseConflict(error);
-    }
+  /** Applies what the identity provider says about the role. */
+  async syncAdmin(id: string, isAdmin: boolean): Promise<UserResponse> {
+    return await this.save(id, { isAdmin });
   }
 
   async resetPassword(id: string, dto: ResetUserPasswordRequest): Promise<void> {
@@ -94,6 +99,19 @@ export class UserService extends BaseService {
     await this.sessionService.endAllForUser(id);
 
     this.logger.log(`Reset password for user ${id}`);
+  }
+
+  private async save(id: string, data: UpdateUserData): Promise<UserResponse> {
+    try {
+      const user = await this.userRepository.update(id, { ...data, updatedAt: new Date() });
+
+      if (!user) throw new NotFoundException(`User ${id} not found`);
+
+      this.logger.log(`Updated user ${id}`);
+      return this.toResponse(user);
+    } catch (error) {
+      this.rethrowDatabaseConflict(error);
+    }
   }
 
   private normalizeEmail(email: string): string {
@@ -109,6 +127,10 @@ export class UserService extends BaseService {
       hasPassword: user.hasPassword,
       identityProviders: user.identityProviders,
       pictureUrl: user.pictureUrl,
+      adminManagedBy:
+        user.identityProviders.includes('oidc') && syncedAdminGroup(this.settings.all())
+          ? 'oidc'
+          : null,
       createdAt: user.createdAt.toISOString(),
       updatedAt: user.updatedAt.toISOString(),
     };

@@ -46,6 +46,11 @@ export const userResponseSchema = z.object({
   identityProviders: z.array(z.string()),
   /** Address of the picture at the identity provider. It can only be changed there. */
   pictureUrl: z.string().nullable(),
+  /**
+   * ID of the linked provider that decides whether the user is an administrator.
+   * The role cannot be changed in Arcivo then.
+   */
+  adminManagedBy: z.string().nullable(),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,
 });

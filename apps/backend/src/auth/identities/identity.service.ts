@@ -121,7 +121,7 @@ export class IdentityService extends BaseService {
   private async updateRole(user: UserResponse, { isAdmin }: ExternalIdentity) {
     if (isAdmin === undefined || isAdmin === user.isAdmin) return user;
     try {
-      return await this.userService.update(user.id, { isAdmin });
+      return await this.userService.syncAdmin(user.id, isAdmin);
     } catch (error) {
       if (!(error instanceof ConflictException)) throw error;
       this.logger.warn(`User ${user.id} stays administrator, because no other one has a password`);

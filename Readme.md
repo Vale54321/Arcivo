@@ -324,6 +324,7 @@ missing.
 | `ARCIVO_OIDC_CLIENT_SECRET`          |                         | Empty for a public client                                                              |
 | `ARCIVO_OIDC_SCOPES`                 | `openid profile email`  |                                                                                        |
 | `ARCIVO_OIDC_AUTO_REGISTER`          | `false`                 | Create an account at the first login                                                   |
+| `ARCIVO_OIDC_SYNC_ADMINS`            | `false`                 | The provider decides who is an administrator. On by default if there is a group.       |
 | `ARCIVO_OIDC_ADMIN_GROUP`            |                         | Members of this group are administrators                                               |
 | `ARCIVO_TRASH_RETENTION_DAYS`        | `30`                    | Days until deleted documents are gone for good. `0` keeps them.                        |
 | `ARCIVO_GOTENBERG_URL`               | `http://localhost:3001` | Service that converts documents to PDF                                                 |
@@ -371,9 +372,14 @@ people only get an account if automatic registration is on. Their address comes
 from the provider, even if it is not verified there, so only turn registration on
 if you trust the people who can use the provider.
 
-For the administrator group, the provider has to send a `groups` claim. Add
-`groups` to the scopes. The role is updated at each login. If the claim is
-missing, it stays as it is, and the log contains a warning.
+Administrators are chosen in the user management under **Einstellungen →
+Benutzer**. To let the provider decide instead, turn on **Administratoren vom
+Anbieter übernehmen** and enter the administrator group. The provider has to send
+a `groups` claim, so add `groups` to the scopes. The role is then updated at each
+login, and nobody can change it in Arcivo for users with a linked account. Users
+without one are still managed in Arcivo. If the claim is missing, the role stays
+as it is, and the log contains a warning. Installations that already have an
+administrator group keep working this way until the option is turned off.
 
 Profile pictures come from the `picture` claim (scope `profile`) and can only be
 changed at the provider. Arcivo stores only the address, updated at each login, and

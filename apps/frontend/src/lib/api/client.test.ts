@@ -10,6 +10,7 @@ const validUser = {
 	hasPassword: true,
 	identityProviders: [],
 	pictureUrl: null,
+	adminManagedBy: null,
 	createdAt: '2026-08-01T00:00:00.000Z',
 	updatedAt: '2026-08-02T00:00:00.000Z'
 };

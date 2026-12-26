@@ -12,7 +12,10 @@ export type OidcClaims = { iss: string; sub: string } & Record<string, unknown>;
  * existing one. That would let anybody take over an account at a provider where
  * people can enter any address.
  */
-export function toExternalIdentity(claims: OidcClaims, adminGroup: string): ExternalIdentity {
+export function toExternalIdentity(
+  claims: OidcClaims,
+  adminGroup: string | null,
+): ExternalIdentity {
   const email = emailSchema.safeParse(claims.email);
   return {
     issuer: claims.iss,

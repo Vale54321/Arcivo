@@ -23,6 +23,7 @@ describe(AuthService.name, () => {
     hasPassword: true,
     identityProviders: [],
     pictureUrl: null,
+    adminManagedBy: null,
     createdAt: '2026-08-03T00:00:00.000Z',
     updatedAt: '2026-08-03T00:00:00.000Z',
   };

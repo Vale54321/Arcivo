@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { DatabaseError } from 'pg';
+import { defaultSettings } from 'settings/setting-values';
+import { SettingsService } from 'settings/settings.service';
 import { SessionService } from 'auth/sessions/session.service';
 import { UserEntity } from 'database/database.types';
 import { LoggingService } from 'logging/logging.service';
@@ -17,6 +19,7 @@ describe(UserService.name, () => {
   let updateMock: jest.MockedFunction<UserRepository['update']>;
   let updatePasswordHashMock: jest.MockedFunction<UserRepository['updatePasswordHash']>;
   let endAllForUser: jest.Mock;
+  let settings: ReturnType<typeof defaultSettings>;
   let hashMock: jest.MockedFunction<PasswordService['hash']>;
 
   const user: UserEntity = {
@@ -34,6 +37,8 @@ describe(UserService.name, () => {
   beforeEach(() => {
     createMock = jest.fn();
     findByIdMock = jest.fn();
+    findByIdMock.mockResolvedValue(user);
+    settings = defaultSettings();
     updateMock = jest.fn();
     updatePasswordHashMock = jest.fn();
     hashMock = jest.fn().mockResolvedValue('argon2id-password-hash');
@@ -61,6 +66,7 @@ describe(UserService.name, () => {
       repository,
       { hash: hashMock, verify: jest.fn() },
       { endAllForUser } as unknown as SessionService,
+      { all: () => settings } as unknown as SettingsService,
       loggingService,
     );
   });
@@ -76,6 +82,7 @@ describe(UserService.name, () => {
       }),
     ).resolves.toEqual({
       ...user,
+      adminManagedBy: null,
       createdAt: user.createdAt.toISOString(),
       updatedAt: user.updatedAt.toISOString(),
     });
@@ -160,6 +167,51 @@ describe(UserService.name, () => {
     expect(updateMock).toHaveBeenCalledWith(
       user.id,
       expect.objectContaining({ displayName: 'Ada', isAdmin: true }),
+    );
+  });
+
+  describe('while the identity provider decides about the role', () => {
+    const linkedUser = { ...user, identityProviders: ['oidc'] };
+
+    beforeEach(() => {
+      Object.assign(settings, {
+        'auth.oidc.enabled': true,
+        'auth.oidc.syncAdmins': true,
+        'auth.oidc.adminGroup': 'admins',
+      });
+      findByIdMock.mockResolvedValue(linkedUser);
+      updateMock.mockImplementation(async (_, data) => ({ ...linkedUser, ...data }) as UserEntity);
+    });
+
+    it('does not change the role of linked users', async () => {
+      await expect(service.findById(user.id)).resolves.toMatchObject({ adminManagedBy: 'oidc' });
+      await expect(service.update(user.id, { isAdmin: true })).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(updateMock).not.toHaveBeenCalled();
+
+      // Everything else can still be changed, also by clients that send the same role.
+      await service.update(user.id, { displayName: 'Ada', isAdmin: false });
+      expect(updateMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('applies the role from the provider', async () => {
+      await expect(service.syncAdmin(user.id, true)).resolves.toMatchObject({ isAdmin: true });
+    });
+
+    it('still changes the role of users without a linked account', async () => {
+      findByIdMock.mockResolvedValue(user);
+      await expect(service.update(user.id, { isAdmin: true })).resolves.toBeDefined();
+    });
+
+    it.each(['auth.oidc.enabled', 'auth.oidc.syncAdmins'] as const)(
+      'changes the role when %s is off',
+      async (key) => {
+        settings[key] = false;
+        await expect(service.update(user.id, { isAdmin: true })).resolves.toMatchObject({
+          adminManagedBy: null,
+        });
+      },
     );
   });
 });

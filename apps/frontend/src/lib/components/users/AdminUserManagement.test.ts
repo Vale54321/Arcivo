@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { get } from 'svelte/store';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError, type ServerSettings, type User } from '$lib/api';
+import { api, ApiError, type User } from '$lib/api';
 import { currentUser, setCurrentUser } from '$lib/state/current-user';
 import { createDeferred, createUser } from '$lib/testing/fixtures';
 import AdminUserManagement from './AdminUserManagement.svelte';
@@ -14,19 +14,9 @@ const grace = createUser({
 	displayName: 'Grace Hopper'
 });
 
-function oidcSettings(adminGroup: string, enabled = true): ServerSettings {
-	const state = (value: string | boolean) => ({ value, isSet: true, source: 'database' });
-	return {
-		uiConfigDisabled: false,
-		settings: { 'auth.oidc.enabled': state(enabled), 'auth.oidc.adminGroup': state(adminGroup) },
-		system: []
-	} as unknown as ServerSettings;
-}
-
 describe('AdminUserManagement', () => {
 	const getUsers = vi.spyOn(api, 'getUsers');
 	const getLoginOptions = vi.spyOn(api, 'getLoginOptions');
-	const getSettings = vi.spyOn(api, 'getSettings');
 	const createUserRequest = vi.spyOn(api, 'createUser');
 	const updateUser = vi.spyOn(api, 'updateUser');
 	const resetUserPassword = vi.spyOn(api, 'resetUserPassword');
@@ -53,7 +43,6 @@ describe('AdminUserManagement', () => {
 			passwordLoginEnabled: true,
 			redirectProviders: [{ id: 'oidc', name: 'Pocket ID' }]
 		});
-		getSettings.mockResolvedValue(oidcSettings(''));
 	});
 
 	it('lists the users', async () => {
@@ -271,17 +260,19 @@ describe('AdminUserManagement', () => {
 			expect(screen.getByText(/Mindestens ein Administrator mit Passwort/)).toBeTruthy();
 		});
 
-		it.each([
-			['is linked', ['oidc'], oidcSettings('admins'), true],
-			['is not linked', [], oidcSettings('admins'), false],
-			['has no administrator group', ['oidc'], oidcSettings(''), false],
-			['is turned off', ['oidc'], oidcSettings('admins', false), false]
-		])('explains the group when OIDC %s', async (_, identityProviders, settings, expected) => {
-			getSettings.mockResolvedValue(settings);
-			const user = { ...grace, identityProviders };
+		it('is locked when the provider decides about it', async () => {
+			const user = { ...grace, identityProviders: ['oidc'], adminManagedBy: 'oidc' };
 			await edit(user, [admin, user]);
 
-			expect(screen.queryByText(/entscheidet die Gruppe/) !== null).toBe(expected);
+			expect(checkbox().disabled).toBe(true);
+			expect(screen.getByText(/Pocket ID entscheidet bei jeder Anmeldung/)).toBeTruthy();
+		});
+
+		it('can be changed for linked users when the provider does not decide', async () => {
+			const user = { ...grace, identityProviders: ['oidc'] };
+			await edit(user, [admin, user]);
+
+			expect(checkbox().disabled).toBe(false);
 		});
 	});
 });

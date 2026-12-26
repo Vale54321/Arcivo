@@ -32,7 +32,7 @@ describe(IdentityService.name, () => {
   const users = {
     findById: jest.fn(),
     findByEmailForAuthentication: jest.fn(),
-    update: jest.fn(),
+    syncAdmin: jest.fn(),
   };
   let mayRegister: boolean;
   let passwordLoginEnabled: boolean;
@@ -62,7 +62,7 @@ describe(IdentityService.name, () => {
 
     expect(repository.find).toHaveBeenCalledWith(key);
     expect(users.findByEmailForAuthentication).not.toHaveBeenCalled();
-    expect(users.update).not.toHaveBeenCalled();
+    expect(users.syncAdmin).not.toHaveBeenCalled();
   });
 
   it('takes over the picture of each login, also when it was removed', async () => {
@@ -112,13 +112,13 @@ describe(IdentityService.name, () => {
   it('updates the role, but keeps the last administrator', async () => {
     repository.find.mockResolvedValue(linked);
     const promoted = { ...user, isAdmin: true };
-    users.update.mockResolvedValue(promoted);
+    users.syncAdmin.mockResolvedValue(promoted);
 
     await expect(service.logIn(provider, { ...identity, isAdmin: true })).resolves.toBe(promoted);
-    expect(users.update).toHaveBeenCalledWith(user.id, { isAdmin: true });
+    expect(users.syncAdmin).toHaveBeenCalledWith(user.id, true);
 
     users.findById.mockResolvedValue(promoted);
-    users.update.mockRejectedValue(new ConflictException());
+    users.syncAdmin.mockRejectedValue(new ConflictException());
     await expect(service.logIn(provider, { ...identity, isAdmin: false })).resolves.toBe(promoted);
   });
 

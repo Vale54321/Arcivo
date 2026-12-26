@@ -3,7 +3,6 @@
 	import { Plus } from '@lucide/svelte';
 	import { ApiError, api, type User } from '$lib/api';
 	import { providerName, type RedirectProvider } from '$lib/auth/provider-name';
-	import Notice from '$lib/components/Notice.svelte';
 	import TagChip from '$lib/components/tags/TagChip.svelte';
 	import UserAvatar from './UserAvatar.svelte';
 	import { currentUser, setCurrentUser } from '$lib/state/current-user';
@@ -11,8 +10,6 @@
 
 	let users = $state<User[]>([]);
 	let providers = $state<RedirectProvider[]>([]);
-	/** Set when the login with OIDC decides who is an administrator. */
-	let oidcAdminGroup = $state('');
 	let loading = $state(true);
 	let creating = $state(false);
 	let createDialogOpen = $state(false);
@@ -39,9 +36,8 @@
 		Boolean(editedUser?.isAdmin) &&
 			!users.some((user) => user.id !== editingUserId && user.isAdmin && user.hasPassword)
 	);
-	const roleComesFromOidc = $derived(
-		oidcAdminGroup !== '' && Boolean(editedUser?.identityProviders.includes('oidc'))
-	);
+	const adminManagedBy = $derived(editedUser?.adminManagedBy ?? null);
+	const adminLocked = $derived(adminManagedBy !== null || isLastAdmin);
 
 	onMount(() => {
 		void loadUsers();
@@ -55,18 +51,12 @@
 		loading = true;
 		error = '';
 		try {
-			const [options, settings, loadedUsers] = await Promise.all([
+			const [options, loadedUsers] = await Promise.all([
 				// Only needed for the names of the providers.
 				api.getLoginOptions().catch(() => null),
-				// Only needed for the hint about the administrator group.
-				api.getSettings().catch(() => null),
 				api.getUsers()
 			]);
 			providers = options?.redirectProviders ?? [];
-			const oidc = settings?.settings;
-			oidcAdminGroup = oidc?.['auth.oidc.enabled'].value
-				? String(oidc['auth.oidc.adminGroup'].value ?? '')
-				: '';
 			users = loadedUsers;
 		} catch (cause) {
 			error =
@@ -310,14 +300,14 @@
 			</div>
 			<div>
 				<label
-					class="flex w-fit items-center gap-2 text-sm font-medium text-neutral-700 dark:text-neutral-300 {isLastAdmin
+					class="flex w-fit items-center gap-2 text-sm font-medium text-neutral-700 dark:text-neutral-300 {adminLocked
 						? 'cursor-not-allowed'
 						: 'cursor-pointer'}"
 				>
 					<input
 						type="checkbox"
 						bind:checked={editIsAdmin}
-						disabled={editingBusy || isLastAdmin}
+						disabled={editingBusy || adminLocked}
 						aria-describedby="admin-role-description"
 						class="size-4 accent-red-600"
 					/>
@@ -327,19 +317,17 @@
 					id="admin-role-description"
 					class="mt-1 pl-6 text-sm text-neutral-500 dark:text-neutral-400"
 				>
-					{#if isLastAdmin}
+					{#if adminManagedBy}
+						{providerName(providers, adminManagedBy)} entscheidet bei jeder Anmeldung, ob dieser Benutzer
+						Administrator ist. Das lässt sich unter
+						<a href="/settings/server/" class="underline">Einstellungen → Server</a> ausschalten.
+					{:else if isLastAdmin}
 						Mindestens ein Administrator mit Passwort muss bleiben. Mache zuerst einen anderen
 						Benutzer dazu.
 					{:else}
 						Darf Benutzer verwalten und die Server-Einstellungen ändern.
 					{/if}
 				</p>
-				{#if roleComesFromOidc}
-					<Notice kind="info" class="mt-3">
-						Bei jeder Anmeldung über {providerName(providers, 'oidc')} entscheidet die Gruppe „{oidcAdminGroup}“
-						neu, ob dieser Benutzer Administrator ist. Eine Änderung hier gilt nur bis dahin.
-					</Notice>
-				{/if}
 			</div>
 		</form>
 

@@ -202,11 +202,17 @@ export class SettingsService extends BaseService implements OnModuleInit {
   }
 
   private combine(saved: ReadonlyMap<SettingKey, unknown>): SettingValues {
-    return {
+    const values: SettingValues = {
       ...defaultSettings(),
       ...Object.fromEntries(this.fromEnvironment),
       ...Object.fromEntries(saved),
     };
+    // Before this switch existed, the group alone was enough. An update must not
+    // change who decides about the role.
+    if (!saved.has('auth.oidc.syncAdmins') && !this.fromEnvironment.has('auth.oidc.syncAdmins')) {
+      values['auth.oidc.syncAdmins'] = values['auth.oidc.adminGroup'] !== '';
+    }
+    return values;
   }
 
   private parseChanges(changes: SettingChanges): Map<SettingKey, unknown> {

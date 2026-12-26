@@ -37,6 +37,15 @@
 	let saved = $state(false);
 	let saving = $state(false);
 
+	/** The group has no effect while the provider does not decide about the role. */
+	const visibleKeys = $derived(
+		keys.filter(
+			(key) =>
+				key !== 'auth.oidc.adminGroup' ||
+				current.uiConfigDisabled ||
+				drafts['auth.oidc.syncAdmins'] === true
+		)
+	);
 	const changes = $derived(findChanges(drafts, current.settings));
 	const hasChanges = $derived(Object.keys(changes).length > 0);
 	/** Problems with settings that are in another section. */
@@ -96,7 +105,7 @@
 		}}
 	>
 		<div class="space-y-6">
-			{#each keys as key (key)}
+			{#each visibleKeys as key (key)}
 				<SettingField
 					settingKey={key}
 					setting={current.settings[key]}
