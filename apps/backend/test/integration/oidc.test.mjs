@@ -96,6 +96,41 @@ test('creates an account and stays logged in until the logout', async () => {
   assert.ok(await phone.accessToken());
 });
 
+test('shows the picture of the provider, which nobody can change in Arcivo', async () => {
+  const pictureUrl = 'https://id.example.com/grace.png';
+  provider.person = newPerson({ picture: pictureUrl });
+  const browser = createBrowser(server);
+  await browser.follow(LOGIN);
+  const token = await browser.accessToken();
+  const user = await currentUser(token);
+  assert.equal(user.pictureUrl, pictureUrl);
+
+  const response = await request(server, 'PATCH', `/v1/users/${user.id}`, {
+    token,
+    json: { pictureUrl: 'https://example.com/other.png' },
+  });
+  assert.equal(response.status, 400);
+
+  // Each login brings the current picture, also if there is none anymore.
+  provider.person = { ...provider.person, picture: `${pictureUrl}?v=2` };
+  await browser.follow(LOGIN);
+  assert.equal((await currentUser(token)).pictureUrl, `${pictureUrl}?v=2`);
+  provider.person = { ...provider.person, picture: undefined };
+  await browser.follow(LOGIN);
+  assert.equal((await currentUser(token)).pictureUrl, null);
+
+  // Local accounts get it with the link and lose it again without.
+  provider.person = newPerson({ picture: pictureUrl });
+  const ada = await createUser(server, admin.token, 'Ada');
+  assert.equal((await currentUser(ada.token)).pictureUrl, null);
+  await link(createBrowser(server), ada.token);
+  assert.equal((await currentUser(ada.token)).pictureUrl, pictureUrl);
+  const identities = await request(server, 'GET', '/v1/auth/identities', { token: ada.token });
+  const [{ id }] = await identities.json();
+  await request(server, 'DELETE', `/v1/auth/identities/${id}`, { token: ada.token });
+  assert.equal((await currentUser(ada.token)).pictureUrl, null);
+});
+
 test('the login page shows the provider only while it is turned on', async () => {
   const options = async () => await (await request(server, 'GET', '/v1/auth/providers')).json();
 

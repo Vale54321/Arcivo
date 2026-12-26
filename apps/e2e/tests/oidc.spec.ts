@@ -1,7 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN, createUser, logIn, logInAsNewUser, submitLogin } from './auth.js';
 import { expectPageFitsScreen, openSidebarOnSmallScreen } from './layout.js';
-import { allowAccess, createPocketIdUser, LOCALHOST_URL, logInToPocketId } from './pocket-id.js';
+import {
+  allowAccess,
+  createPocketIdUser,
+  LOCALHOST_URL,
+  logInToPocketId,
+  POCKET_ID,
+  uploadPocketIdPicture,
+} from './pocket-id.js';
 import { takeScreenshot } from './screenshot.js';
 
 const LOGIN_BUTTON = { name: 'Mit Pocket ID anmelden' };
@@ -10,6 +17,7 @@ test.use({ baseURL: LOCALHOST_URL });
 
 test('logs in with Pocket ID and keeps the session', async ({ page }) => {
   const user = await createPocketIdUser(page.request, 'Grace Hopper');
+  await uploadPocketIdPicture(page, user);
   await logInToPocketId(page, user);
 
   await page.goto('/login/');
@@ -23,7 +31,14 @@ test('logs in with Pocket ID and keeps the session', async ({ page }) => {
   await expect(page.getByText('0 Dokumente gespeichert')).toBeVisible();
   await expect(page).toHaveURL('/');
   await openSidebarOnSmallScreen(page);
-  await expect(page.getByRole('link', { name: user.displayName })).toBeInViewport();
+  const account = page.getByRole('link', { name: user.displayName });
+  await expect(account).toBeInViewport();
+  // The picture comes from Pocket ID and is really loaded, not replaced by the initials.
+  const picture = account.locator('img');
+  await expect(picture).toHaveAttribute('src', new RegExp(`^${POCKET_ID.url}/.*${user.id}`));
+  await expect
+    .poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
 
   // Without a valid access token, the session cookie gets a new one.
   await page.evaluate(() => localStorage.setItem('arcivo:access-token', 'expired'));
@@ -32,6 +47,8 @@ test('logs in with Pocket ID and keeps the session', async ({ page }) => {
 
   await page.goto('/account/');
   await expect(page.getByText(`${user.email} · zuletzt am`)).toBeVisible();
+  await expect(page.getByText('Dein Profilbild kommt von')).toBeVisible();
+  await takeScreenshot(page, 'account-provider-picture');
   // It is the only way for this user to log in.
   await page.getByRole('button', { name: 'Verknüpfung mit Pocket ID entfernen' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Entfernen' }).click();
@@ -88,6 +105,7 @@ test('links and unlinks Pocket ID on the account page', async ({ page }) => {
 
 test('administrators see how each user logs in', async ({ page, browser }) => {
   const pocketIdUser = await createPocketIdUser(page.request, 'Nur Pocket-ID');
+  await uploadPocketIdPicture(page, pocketIdUser);
   await logInToPocketId(page, pocketIdUser);
   await page.goto('/login/');
   await page.getByRole('button', LOGIN_BUTTON).click();

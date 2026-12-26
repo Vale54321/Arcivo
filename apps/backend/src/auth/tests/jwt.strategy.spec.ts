@@ -14,6 +14,7 @@ describe(JwtStrategy.name, () => {
     isAdmin: true,
     hasPassword: true,
     identityProviders: [],
+    pictureUrl: null,
     createdAt: '2026-08-03T00:00:00.000Z',
     updatedAt: '2026-08-03T00:00:00.000Z',
   };

@@ -44,6 +44,8 @@ export const userResponseSchema = z.object({
   hasPassword: z.boolean(),
   /** IDs of the identity providers with a linked account, such as `oidc`. */
   identityProviders: z.array(z.string()),
+  /** Address of the picture at the identity provider. It can only be changed there. */
+  pictureUrl: z.string().nullable(),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,
 });

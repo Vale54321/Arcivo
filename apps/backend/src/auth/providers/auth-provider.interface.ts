@@ -64,6 +64,8 @@ export interface ExternalIdentity {
   subject: string;
   email: string | null;
   displayName: string | null;
+  /** An http(s) address that browsers can load. */
+  pictureUrl: string | null;
   /** Undefined if the provider does not decide who is an administrator. */
   isAdmin?: boolean;
 }

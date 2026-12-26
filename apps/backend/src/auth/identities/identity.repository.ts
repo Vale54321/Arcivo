@@ -7,7 +7,12 @@ export interface IdentityKey {
   issuer: string;
   subject: string;
 }
-export type NewIdentity = IdentityKey & { userId: string; label: string | null };
+/** What the provider says about the person. Updated at each login. */
+export interface IdentityProfile {
+  label: string | null;
+  pictureUrl: string | null;
+}
+export type NewIdentity = IdentityKey & IdentityProfile & { userId: string };
 
 @Injectable()
 export class IdentityRepository {
@@ -55,10 +60,10 @@ export class IdentityRepository {
     });
   }
 
-  async recordLogin(id: string, label: string | null): Promise<void> {
+  async recordLogin(id: string, { label, pictureUrl }: IdentityProfile): Promise<void> {
     await this.db
       .updateTable('userIdentities')
-      .set({ lastLoginAt: new Date(), ...(label && { label }) })
+      .set({ lastLoginAt: new Date(), pictureUrl, ...(label && { label }) })
       .where('id', '=', id)
       .execute();
   }

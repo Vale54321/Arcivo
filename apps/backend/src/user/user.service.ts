@@ -108,6 +108,7 @@ export class UserService extends BaseService {
       isAdmin: user.isAdmin,
       hasPassword: user.hasPassword,
       identityProviders: user.identityProviders,
+      pictureUrl: user.pictureUrl,
       createdAt: user.createdAt.toISOString(),
       updatedAt: user.updatedAt.toISOString(),
     };

@@ -26,6 +26,12 @@ const userColumns = () =>
     sql<string[]>`ARRAY(
       SELECT DISTINCT provider FROM user_identities WHERE user_id = users.id ORDER BY provider
     )`.as('identityProviders'),
+    sql<string | null>`(
+      SELECT picture_url FROM user_identities
+      WHERE user_id = users.id AND picture_url IS NOT NULL
+      ORDER BY coalesce(last_login_at, created_at) DESC
+      LIMIT 1
+    )`.as('pictureUrl'),
   ] as const;
 
 const ADMIN_ROLE_LOCK_KEY = 'arcivo:users:admin-role';

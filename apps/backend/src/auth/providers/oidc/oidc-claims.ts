@@ -3,6 +3,7 @@ import type { ExternalIdentity } from '../auth-provider.interface';
 
 const emailSchema = z.email().max(320);
 const MAX_NAME_LENGTH = 100;
+const MAX_URL_LENGTH = 2048;
 
 export type OidcClaims = { iss: string; sub: string } & Record<string, unknown>;
 
@@ -18,6 +19,7 @@ export function toExternalIdentity(claims: OidcClaims, adminGroup: string): Exte
     subject: claims.sub,
     email: email.success ? email.data : null,
     displayName: firstText(claims.name, claims.preferred_username, claims.nickname),
+    pictureUrl: toWebAddress(claims.picture),
     // Without the claim, the groups are unknown. Nobody should lose the role then.
     ...(adminGroup &&
       hasGroups(claims) && { isAdmin: toGroups(claims.groups).includes(adminGroup) }),
@@ -34,6 +36,12 @@ function firstText(...values: unknown[]): string | null {
     if (text) return text;
   }
   return null;
+}
+
+function toWebAddress(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > MAX_URL_LENGTH) return null;
+  const url = URL.parse(value);
+  return url && ['https:', 'http:'].includes(url.protocol) ? url.href : null;
 }
 
 function toGroups(value: unknown): unknown[] {

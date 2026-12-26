@@ -17,6 +17,7 @@
 		filterFromUrl,
 		isSameFilter
 	} from '$lib/components/filters/document-filter';
+	import UserAvatar from '$lib/components/users/UserAvatar.svelte';
 	import { savedSearches } from '$lib/state/saved-searches.svelte';
 	import { currentUser } from '$lib/state/current-user';
 	import { ArcivoLogo, Button, NavItem } from '@arcivo/ui-components';
@@ -47,16 +48,7 @@
 		}
 	}
 
-	function initials(name: string): string {
-		const words = name.trim().split(/\s+/).filter(Boolean);
-		if (words.length > 1) {
-			return `${words[0][0]}${words[1][0]}`.toUpperCase();
-		}
-		return name.trim().slice(0, 2).toUpperCase();
-	}
-
 	const accountName = $derived($currentUser?.displayName || 'Konto');
-	const accountInitials = $derived(initials(accountName));
 	const accountIsActive = $derived(page.url.pathname.startsWith('/account'));
 	const settingsIsActive = $derived(page.url.pathname.startsWith('/settings'));
 
@@ -174,12 +166,7 @@
 					? 'bg-neutral-200 font-medium text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100'
 					: 'text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-800/60 dark:hover:text-neutral-200'}"
 			>
-				<span
-					class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-red-100 text-xs font-semibold text-red-700 dark:bg-red-950/60 dark:text-red-300"
-					aria-hidden="true"
-				>
-					{accountInitials}
-				</span>
+				<UserAvatar name={accountName} pictureUrl={$currentUser?.pictureUrl} />
 				<span class="min-w-0 flex-1 truncate" title={accountName}>{accountName}</span>
 			</a>
 		</li>

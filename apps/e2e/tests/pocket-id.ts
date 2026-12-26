@@ -61,6 +61,31 @@ export async function createPocketIdUser(
   return { id: id as string, email, displayName };
 }
 
+/** Uploads a drawn portrait, because the default picture only shows the initials. */
+export async function uploadPocketIdPicture(page: Page, user: PocketIdUser): Promise<void> {
+  await page.setContent(`
+    <svg width="256" height="256" viewBox="0 0 64 64" style="display: block">
+      <rect width="64" height="64" fill="#7dd3fc" />
+      <circle cx="32" cy="64" r="22" fill="#1d4ed8" />
+      <circle cx="32" cy="27" r="13" fill="#fcd9b6" />
+      <path d="M18 27a14 14 0 0 1 28 0q-14-8-28 0" fill="#78350f" />
+    </svg>`);
+  const response = await page.request.put(
+    `${POCKET_ID.url}/api/admin/users/${user.id}/profile-picture`,
+    {
+      headers: { 'X-API-KEY': POCKET_ID.apiKey },
+      multipart: {
+        file: {
+          name: 'portrait.png',
+          mimeType: 'image/png',
+          buffer: await page.locator('svg').screenshot(),
+        },
+      },
+    },
+  );
+  await expect(response).toBeOK();
+}
+
 /**
  * Logs the browser in at Pocket ID with a one-time code. People use a passkey
  * instead, which not every browser can simulate.

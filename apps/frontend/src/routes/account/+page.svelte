@@ -8,6 +8,7 @@
 	import { setCurrentUser } from '$lib/state/current-user';
 	import LinkedAccounts from '$lib/components/account/LinkedAccounts.svelte';
 	import AdminUserManagement from '$lib/components/users/AdminUserManagement.svelte';
+	import UserAvatar from '$lib/components/users/UserAvatar.svelte';
 	import { LogOut } from '@lucide/svelte';
 
 	let user = $state<User | null>(null);
@@ -36,6 +37,17 @@
 				cause instanceof ApiError ? cause.message : 'Kontodaten konnten nicht geladen werden.';
 		} finally {
 			loading = false;
+		}
+	}
+
+	async function handleUnlinked() {
+		unlinkCount++;
+		// The picture belongs to the linked account.
+		try {
+			user = await api.getCurrentUser();
+			setCurrentUser(user);
+		} catch {
+			// Only the picture is outdated until the next load.
 		}
 	}
 
@@ -105,6 +117,15 @@
 					void save();
 				}}
 			>
+				{#if user.pictureUrl}
+					<div class="mb-6 flex items-center gap-4">
+						<UserAvatar name={user.displayName} pictureUrl={user.pictureUrl} size="lg" />
+						<p class="text-sm text-neutral-500 dark:text-neutral-400">
+							Dein Profilbild kommt von deinem Anmelde-Anbieter und kann nur dort geändert werden.
+						</p>
+					</div>
+				{/if}
+
 				<div class="space-y-5">
 					<Input
 						bind:value={displayName}
@@ -163,7 +184,7 @@
 			</form>
 		</Area>
 
-		<LinkedAccounts onUnlinked={() => unlinkCount++} />
+		<LinkedAccounts onUnlinked={() => void handleUnlinked()} />
 
 		{#if user.isAdmin}
 			<!-- The list also shows how the own account logs in. -->

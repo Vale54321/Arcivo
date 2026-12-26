@@ -375,6 +375,11 @@ For the administrator group, the provider has to send a `groups` claim. Add
 `groups` to the scopes. The role is updated at each login. If the claim is
 missing, it stays as it is, and the log contains a warning.
 
+Profile pictures come from the `picture` claim (scope `profile`) and can only be
+changed at the provider. Arcivo stores only the address, updated at each login, and
+the browser loads the picture directly from there. Without a picture, or if it
+cannot be loaded, Arcivo shows the initials.
+
 If the provider is down, administrators who have a password can still log in.
 There is always at least one: Arcivo never takes the role from the last
 administrator with a password.

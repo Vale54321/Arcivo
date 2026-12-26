@@ -10,7 +10,7 @@ import {
   type AuthProvider,
   type ExternalIdentity,
 } from '../providers/auth-provider.interface';
-import { IdentityRepository } from './identity.repository';
+import { IdentityRepository, type IdentityProfile } from './identity.repository';
 
 const UNIQUE_VIOLATION = '23505';
 
@@ -30,7 +30,7 @@ export class IdentityService extends BaseService {
   async logIn(provider: AuthProvider, identity: ExternalIdentity): Promise<UserResponse> {
     const linked = await this.repository.find(toKey(provider, identity));
     if (linked) {
-      await this.repository.recordLogin(linked.id, toLabel(identity));
+      await this.repository.recordLogin(linked.id, toProfile(identity));
       const user = await this.userService.findById(linked.userId);
       return await this.updateRole(user, identity);
     }
@@ -46,7 +46,7 @@ export class IdentityService extends BaseService {
       await this.repository.create({
         ...toKey(provider, identity),
         userId,
-        label: toLabel(identity),
+        ...toProfile(identity),
       });
     } catch (error) {
       // The user already linked another account of the same provider.
@@ -108,7 +108,7 @@ export class IdentityService extends BaseService {
           displayName: identity.displayName ?? email.split('@')[0].slice(0, 100),
           isAdmin: identity.isAdmin ?? false,
         },
-        { ...toKey(provider, identity), label: toLabel(identity) },
+        { ...toKey(provider, identity), ...toProfile(identity) },
       );
       this.logger.log(`Created user ${userId} for a ${provider.id} account`);
       return await this.userService.findById(userId);
@@ -134,8 +134,8 @@ function toKey(provider: AuthProvider, { issuer, subject }: ExternalIdentity) {
   return { provider: provider.id, issuer, subject };
 }
 
-function toLabel({ email, displayName }: ExternalIdentity): string | null {
-  return email ?? displayName;
+function toProfile({ email, displayName, pictureUrl }: ExternalIdentity): IdentityProfile {
+  return { label: email ?? displayName, pictureUrl };
 }
 
 function isUniqueViolation(error: unknown): boolean {

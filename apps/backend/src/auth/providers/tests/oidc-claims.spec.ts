@@ -5,12 +5,21 @@ const claims = { iss: 'https://id.example.com', sub: '42' };
 describe(toExternalIdentity.name, () => {
   it('reads the profile', () => {
     expect(
-      toExternalIdentity({ ...claims, email: 'ada@example.com', name: ' Ada Lovelace ' }, ''),
+      toExternalIdentity(
+        {
+          ...claims,
+          email: 'ada@example.com',
+          name: ' Ada Lovelace ',
+          picture: 'https://id.example.com/ada.png',
+        },
+        '',
+      ),
     ).toEqual({
       issuer: claims.iss,
       subject: claims.sub,
       email: 'ada@example.com',
       displayName: 'Ada Lovelace',
+      pictureUrl: 'https://id.example.com/ada.png',
     });
   });
 
@@ -22,6 +31,19 @@ describe(toExternalIdentity.name, () => {
     expect(toExternalIdentity({ ...claims, name: 'x'.repeat(200) }, '').displayName).toHaveLength(
       100,
     );
+  });
+
+  it.each([
+    undefined,
+    null,
+    7,
+    '',
+    '/ada.png',
+    'javascript:alert(1)',
+    'data:image/png;base64,AAAA',
+    `https://id.example.com/${'x'.repeat(2048)}`,
+  ])('ignores the unusable picture %p', (picture) => {
+    expect(toExternalIdentity({ ...claims, picture }, '').pictureUrl).toBeNull();
   });
 
   it.each([

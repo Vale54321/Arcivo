@@ -16,6 +16,7 @@ describe(IdentityService.name, () => {
     subject: '42',
     email: 'Ada@example.com',
     displayName: 'Ada',
+    pictureUrl: 'https://id.example.com/ada.png',
   };
   const key = { provider: 'oidc', issuer: identity.issuer, subject: identity.subject };
   const linked = { id: 'identity-1', userId: user.id, provider: 'oidc' };
@@ -64,12 +65,24 @@ describe(IdentityService.name, () => {
     expect(users.update).not.toHaveBeenCalled();
   });
 
+  it('takes over the picture of each login, also when it was removed', async () => {
+    repository.find.mockResolvedValue(linked);
+
+    for (const pictureUrl of ['https://id.example.com/new.png', null]) {
+      await service.logIn(provider, { ...identity, pictureUrl });
+      expect(repository.recordLogin).toHaveBeenLastCalledWith(linked.id, {
+        label: identity.email,
+        pictureUrl,
+      });
+    }
+  });
+
   it('creates a user without a password', async () => {
     await expect(service.logIn(provider, identity)).resolves.toBe(user);
 
     expect(repository.createWithUser).toHaveBeenCalledWith(
       { email: 'ada@example.com', displayName: 'Ada', isAdmin: false },
-      { ...key, label: identity.email },
+      { ...key, label: identity.email, pictureUrl: identity.pictureUrl },
     );
   });
 

@@ -59,6 +59,7 @@ export interface UserTable {
 export type UserEntity = Omit<Selectable<UserTable>, 'passwordHash'> & {
   hasPassword: boolean;
   identityProviders: string[];
+  pictureUrl: string | null;
 };
 export type UserCredentialsEntity = Pick<
   Selectable<UserTable>,
@@ -77,6 +78,8 @@ export interface UserIdentityTable {
   subject: string;
   /** Only for display. */
   label: string | null;
+  /** As of the last login. The picture itself stays at the provider. */
+  pictureUrl: string | null;
   createdAt: Generated<Date>;
   lastLoginAt: Date | null;
 }

@@ -81,6 +81,30 @@ describe('account page', () => {
 		expect(screen.queryByRole('heading', { name: 'Benutzerverwaltung' }) !== null).toBe(isAdmin);
 	});
 
+	it('shows the picture of the provider until it is unlinked', async () => {
+		const pictureUrl = 'https://id.example.com/ada.png';
+		getCurrentUser.mockResolvedValueOnce({ ...user, pictureUrl });
+		vi.spyOn(api, 'getIdentities').mockResolvedValue([
+			{
+				id: '44444444-4444-4444-8444-444444444444',
+				provider: 'oidc',
+				label: user.email,
+				createdAt: user.createdAt,
+				lastLoginAt: null
+			}
+		]);
+		vi.spyOn(api, 'deleteIdentity').mockResolvedValue();
+		const { container } = render(AccountPage);
+		await nameField();
+		expect(container.querySelector('img')?.src).toBe(pictureUrl);
+
+		await userEvent.click(await screen.findByRole('button', { name: /^Verknüpfung mit/ }));
+		await userEvent.click(screen.getByRole('button', { name: 'Entfernen' }));
+
+		await vi.waitFor(() => expect(container.querySelector('img')).toBeNull());
+		expect(get(currentUser)?.pictureUrl).toBeNull();
+	});
+
 	it('signs out', async () => {
 		setAccessToken('token');
 		render(AccountPage);

@@ -4,6 +4,7 @@
 	import { ApiError, api, type User } from '$lib/api';
 	import { providerName, type RedirectProvider } from '$lib/auth/provider-name';
 	import TagChip from '$lib/components/tags/TagChip.svelte';
+	import UserAvatar from './UserAvatar.svelte';
 	import { Button, Header, Input, Modal, Spinner } from '@arcivo/ui-components';
 
 	let users = $state<User[]>([]);
@@ -361,7 +362,8 @@
 				{#each users as user (user.id)}
 					<div class="p-5">
 						<div class="flex items-center justify-between gap-4">
-							<div class="min-w-0">
+							<UserAvatar name={user.displayName} pictureUrl={user.pictureUrl} size="md" />
+							<div class="min-w-0 flex-1">
 								<p class="truncate font-medium text-neutral-900 dark:text-neutral-100">
 									{user.displayName}
 								</p>
